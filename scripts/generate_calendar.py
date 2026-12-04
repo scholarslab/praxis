@@ -32,9 +32,19 @@ Scheduling rules:
       When a track's meeting day falls inside a break, that date is filled
       with ``X-holiday.md`` and the session that would have been taught is
       pushed to the next week, along with every later session in the track.
+    * Holidays come from the config ``holidays`` list of identifiers, which
+      are holiday names as used by the ``holidays`` library for the US with
+      Virginia state holidays (e.g. ``"Labor Day"``). Each holiday's actual
+      date is used, not a shifted "observed" weekday. A meeting day that
+      lands on a holiday is handled exactly like a break day: it gets
+      ``X-holiday.md`` and the track's sessions move back a week.
 
-Usage:
-    python3 generate_calendar.py
+Usage (from the ``scripts/`` directory, using uv)::
+
+    uv run generate_calendar.py
+
+uv creates the virtual environment and installs the dependencies listed in
+``pyproject.toml`` on first run.
 
 Expected ``config.json`` keys:
     year (int): Calendar year in which the fall semester begins.
@@ -44,12 +54,16 @@ Expected ``config.json`` keys:
         Semester bounds as ``"MM-DD"``, inclusive.
     breaks (list[list[str]]): Inclusive ``["MM-DD", "MM-DD"]`` ranges with
         no class.
+    holidays (list[str]): Holiday identifiers, as named by
+        ``holidays.US(subdiv="VA")``, on which no class is held.
 """
 
 import json
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
+
+import holidays
 
 #: Directory containing this script; config and output files live here.
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -64,8 +78,11 @@ WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6
 TRACKS = {"general": "G", "tech": "T"}
 #: Semester name as used in config keys -> session filename semester letter.
 SEMESTERS = {"fall": "F", "spring": "S"}
-#: Session file placed on a meeting date that falls during a break.
+#: Session file placed on a meeting date that falls during a break or holiday.
 HOLIDAY_FILE = "X-holiday.md"
+#: Country and subdivision whose holidays the config identifiers refer to.
+HOLIDAY_COUNTRY = "US"
+HOLIDAY_SUBDIV = "VA"
 
 
 def parse_month_day(md: str, year: int) -> date:
@@ -176,6 +193,43 @@ def break_days(config: dict) -> set[date]:
     return days
 
 
+def holiday_days(config: dict) -> set[date]:
+    """Look up the dates of the config's holidays for the academic year.
+
+    Uses the ``holidays`` library for ``HOLIDAY_COUNTRY`` and
+    ``HOLIDAY_SUBDIV`` with ``observed=False``, so each holiday's actual date
+    is returned. Both calendar years the academic year touches (``year`` and
+    ``year + 1``) are searched.
+
+    Args:
+        config: Parsed ``config.json`` contents. Reads ``year`` and the
+            optional ``holidays`` list.
+
+    Returns:
+        Every date in ``year`` or ``year + 1`` on which a listed holiday
+        falls.
+
+    Raises:
+        ValueError: If an identifier does not match any holiday the library
+            knows for those years, which usually means a typo.
+    """
+    year = int(config["year"])
+    calendar = holidays.country_holidays(
+        HOLIDAY_COUNTRY,
+        subdiv=HOLIDAY_SUBDIV,
+        years=[year, year + 1],
+        observed=False,
+    )
+
+    days = set()
+    for name in config.get("holidays", []):
+        found = calendar.get_named(name, lookup="exact")
+        if not found:
+            raise ValueError(f"Unknown holiday identifier: {name!r}")
+        days.update(found)
+    return days
+
+
 def schedule_semester(
     config: dict, semester: str, year: int, breaks: set[date] = frozenset()
 ) -> dict[date, str]:
@@ -185,7 +239,8 @@ def schedule_semester(
     start and end dates. If the first tech meeting would come before the
     first general meeting, those two first-week dates are swapped so the
     semester opens with a general session. Session files are then assigned
-    to each track's dates in order. A date that falls in a break gets
+    to each track's dates in order. A date that falls in a break or on a
+    holiday gets
     ``HOLIDAY_FILE`` instead, and the pending session moves to the track's
     next date. Assignment stops when the files or the dates run out. If
     the semester ends before every file is scheduled, a warning listing the
@@ -196,7 +251,8 @@ def schedule_semester(
         semester: ``"fall"`` or ``"spring"``; selects the config keys and
             session filename letter to use.
         year: Calendar year in which this semester's dates fall.
-        breaks: Dates on which no class is held, as from ``break_days``.
+        breaks: Dates on which no class is held, as from ``break_days``
+            and ``holiday_days`` combined.
 
     Returns:
         A mapping from class date to session filename covering both tracks
@@ -223,7 +279,7 @@ def schedule_semester(
         for day in dates[track]:
             if not remaining:
                 break
-            # A break date holds a holiday; the session waits a week.
+            # A break or holiday holds X-holiday; the session waits a week.
             calendar[day] = HOLIDAY_FILE if day in breaks else remaining.pop(0)
 
         unscheduled = remaining
@@ -241,14 +297,15 @@ def main() -> None:
     """Build the full-year calendar and write it to a JSON file.
 
     Schedules the fall semester in the config ``year`` and the spring
-    semester in ``year + 1``, skipping configured breaks, then writes the combined calendar, sorted by
-    date, to ``SCRIPT_DIR/syllabus_<year>-<year+1>.json``. Dates are written
-    as ``"MM-DD-YYYY"`` strings.
+    semester in ``year + 1``, skipping configured breaks and holidays, then
+    writes the combined calendar, sorted by date, to
+    ``SCRIPT_DIR/syllabus_<year>-<year+1>.json``. Dates are written as
+    ``"MM-DD-YYYY"`` strings.
     """
     config = json.loads(CONFIG_PATH.read_text())
     year = int(config["year"])
 
-    breaks = break_days(config)
+    breaks = break_days(config) | holiday_days(config)
 
     calendar = {}
     calendar.update(schedule_semester(config, "fall", year, breaks))

@@ -1,0 +1,7 @@
+[project]
+name = "praxis-syllabus-scripts"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "holidays>=0.110",
+]
