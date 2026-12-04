@@ -25,7 +25,13 @@ Scheduling rules:
       meet on their normal weekdays.
     * Scheduling stops when a track runs out of files or the semester end
       date is reached. Any files left over are reported as a warning.
-    * Breaks and holidays are not handled yet.
+    * Breaks come from the config ``breaks`` list of inclusive
+      ``["MM-DD", "MM-DD"]`` ranges. A break date in a month on or after the
+      fall start month belongs to the config ``year``; earlier months belong
+      to the following year (so a range like ``["12-20", "01-05"]`` works).
+      When a track's meeting day falls inside a break, that date is filled
+      with ``X-holiday.md`` and the session that would have been taught is
+      pushed to the next week, along with every later session in the track.
 
 Usage:
     python3 generate_calendar.py
@@ -36,7 +42,8 @@ Expected ``config.json`` keys:
         weekday and time, e.g. ``"Wed 13:00"``.
     fall-startdate, fall-enddate, spring-startdate, spring-enddate (str):
         Semester bounds as ``"MM-DD"``, inclusive.
-    breaks (list[list[str]]): ``["MM-DD", "MM-DD"]`` ranges (not used yet).
+    breaks (list[list[str]]): Inclusive ``["MM-DD", "MM-DD"]`` ranges with
+        no class.
 """
 
 import json
@@ -57,6 +64,8 @@ WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6
 TRACKS = {"general": "G", "tech": "T"}
 #: Semester name as used in config keys -> session filename semester letter.
 SEMESTERS = {"fall": "F", "spring": "S"}
+#: Session file placed on a meeting date that falls during a break.
+HOLIDAY_FILE = "X-holiday.md"
 
 
 def parse_month_day(md: str, year: int) -> date:
@@ -131,14 +140,54 @@ def meeting_dates(start: date, end: date, weekday: int) -> list[date]:
     return dates
 
 
-def schedule_semester(config: dict, semester: str, year: int) -> dict[date, str]:
+def break_days(config: dict) -> set[date]:
+    """Expand the config's break ranges into a set of individual dates.
+
+    Each ``"MM-DD"`` is assigned a year by academic-year position: months
+    on or after the fall start month use the config ``year``, earlier
+    months use ``year + 1``. This lets a single range span New Year.
+
+    Args:
+        config: Parsed ``config.json`` contents. Reads ``year``,
+            ``fall-startdate`` and the optional ``breaks`` list.
+
+    Returns:
+        Every date that falls within any break, endpoints included.
+
+    Raises:
+        ValueError: If a break's end date comes before its start date, or a
+            date string is not a valid ``"MM-DD"``.
+    """
+    year = int(config["year"])
+    fall_month = int(config["fall-startdate"].split("-")[0])
+
+    def to_date(md: str) -> date:
+        month = int(md.split("-")[0])
+        return parse_month_day(md, year if month >= fall_month else year + 1)
+
+    days = set()
+    for first, last in config.get("breaks", []):
+        day, end = to_date(first), to_date(last)
+        if end < day:
+            raise ValueError(f"Break {first} to {last} ends before it starts")
+        while day <= end:
+            days.add(day)
+            day += timedelta(days=1)
+    return days
+
+
+def schedule_semester(
+    config: dict, semester: str, year: int, breaks: set[date] = frozenset()
+) -> dict[date, str]:
     """Assign one semester's session files to class dates.
 
     Each track meets weekly on its configured weekday between the semester
     start and end dates. If the first tech meeting would come before the
     first general meeting, those two first-week dates are swapped so the
     semester opens with a general session. Session files are then assigned
-    to each track's dates in order until the files or the dates run out. If
+    to each track's dates in order. A date that falls in a break gets
+    ``HOLIDAY_FILE`` instead, and the pending session moves to the track's
+    next date. Assignment stops when the files or the dates run out. If
     the semester ends before every file is scheduled, a warning listing the
     unscheduled files is printed to stderr.
 
@@ -147,6 +196,7 @@ def schedule_semester(config: dict, semester: str, year: int) -> dict[date, str]
         semester: ``"fall"`` or ``"spring"``; selects the config keys and
             session filename letter to use.
         year: Calendar year in which this semester's dates fall.
+        breaks: Dates on which no class is held, as from ``break_days``.
 
     Returns:
         A mapping from class date to session filename covering both tracks
@@ -169,10 +219,14 @@ def schedule_semester(config: dict, semester: str, year: int) -> dict[date, str]
 
     calendar: dict[date, str] = {}
     for track, track_code in TRACKS.items():
-        files = session_files(track_code, SEMESTERS[semester])
-        calendar.update(zip(dates[track], files))
+        remaining = session_files(track_code, SEMESTERS[semester])
+        for day in dates[track]:
+            if not remaining:
+                break
+            # A break date holds a holiday; the session waits a week.
+            calendar[day] = HOLIDAY_FILE if day in breaks else remaining.pop(0)
 
-        unscheduled = files[len(dates[track]):]
+        unscheduled = remaining
         if unscheduled:
             print(
                 f"Warning: {semester} {track} ran out of dates; "
@@ -187,16 +241,18 @@ def main() -> None:
     """Build the full-year calendar and write it to a JSON file.
 
     Schedules the fall semester in the config ``year`` and the spring
-    semester in ``year + 1``, then writes the combined calendar, sorted by
+    semester in ``year + 1``, skipping configured breaks, then writes the combined calendar, sorted by
     date, to ``SCRIPT_DIR/syllabus_<year>-<year+1>.json``. Dates are written
     as ``"MM-DD-YYYY"`` strings.
     """
     config = json.loads(CONFIG_PATH.read_text())
     year = int(config["year"])
 
+    breaks = break_days(config)
+
     calendar = {}
-    calendar.update(schedule_semester(config, "fall", year))
-    calendar.update(schedule_semester(config, "spring", year + 1))
+    calendar.update(schedule_semester(config, "fall", year, breaks))
+    calendar.update(schedule_semester(config, "spring", year + 1, breaks))
 
     output = {d.strftime("%m-%d-%Y"): f for d, f in sorted(calendar.items())}
     out_path = SCRIPT_DIR / f"syllabus_{year}-{year + 1}.json"
