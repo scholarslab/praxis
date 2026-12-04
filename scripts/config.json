@@ -11,7 +11,20 @@
     "breaks":[
         ["10-03","10-06"],
         ["11-25","11-29"],
-        ["03-06","03-14"]
+        ["03-06","03-14"],
+        ["12-24","12-31"]
+    ],
+    "holidays":[
+        "New Year's Day",
+        "Martin Luther King Jr. Day",
+        "Memorial Day",
+        "Juneteenth National Independence Day",
+        "Independence Day",
+        "Labor Day",
+        "Election Day",
+        "Thanksgiving Day",
+        "Day After Thanksgiving",
+        "Christmas Day"
     ]
 
 }
