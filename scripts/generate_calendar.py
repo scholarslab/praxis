@@ -30,14 +30,15 @@ Scheduling rules:
       fall start month belongs to the config ``year``; earlier months belong
       to the following year (so a range like ``["12-20", "01-05"]`` works).
       When a track's meeting day falls inside a break, that date is filled
-      with ``X-holiday.md`` and the session that would have been taught is
+      with ``X-break.md`` and the session that would have been taught is
       pushed to the next week, along with every later session in the track.
     * Holidays come from the config ``holidays`` list of identifiers, which
       are holiday names as used by the ``holidays`` library for the US with
       Virginia state holidays (e.g. ``"Labor Day"``). Each holiday's actual
       date is used, not a shifted "observed" weekday. A meeting day that
-      lands on a holiday is handled exactly like a break day: it gets
-      ``X-holiday.md`` and the track's sessions move back a week.
+      lands on a holiday is handled like a break day, but gets
+      ``X-holiday.md``. A date that is both a holiday and a break day gets
+      ``X-holiday.md``.
 
 Usage (from the ``scripts/`` directory, using uv)::
 
@@ -78,7 +79,10 @@ WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6
 TRACKS = {"general": "G", "tech": "T"}
 #: Semester name as used in config keys -> session filename semester letter.
 SEMESTERS = {"fall": "F", "spring": "S"}
-#: Session file placed on a meeting date that falls during a break or holiday.
+#: Session file placed on a meeting date that falls during a break.
+BREAK_FILE = "X-break.md"
+#: Session file placed on a meeting date that falls on a holiday. Takes
+#: precedence over ``BREAK_FILE`` when a date is both.
 HOLIDAY_FILE = "X-holiday.md"
 #: Country and subdivision whose holidays the config identifiers refer to.
 HOLIDAY_COUNTRY = "US"
@@ -231,7 +235,7 @@ def holiday_days(config: dict) -> set[date]:
 
 
 def schedule_semester(
-    config: dict, semester: str, year: int, breaks: set[date] = frozenset()
+    config: dict, semester: str, year: int, closures: dict[date, str] | None = None
 ) -> dict[date, str]:
     """Assign one semester's session files to class dates.
 
@@ -239,9 +243,8 @@ def schedule_semester(
     start and end dates. If the first tech meeting would come before the
     first general meeting, those two first-week dates are swapped so the
     semester opens with a general session. Session files are then assigned
-    to each track's dates in order. A date that falls in a break or on a
-    holiday gets
-    ``HOLIDAY_FILE`` instead, and the pending session moves to the track's
+    to each track's dates in order. A date listed in ``closures`` gets its
+    placeholder file instead, and the pending session moves to the track's
     next date. Assignment stops when the files or the dates run out. If
     the semester ends before every file is scheduled, a warning listing the
     unscheduled files is printed to stderr.
@@ -251,8 +254,9 @@ def schedule_semester(
         semester: ``"fall"`` or ``"spring"``; selects the config keys and
             session filename letter to use.
         year: Calendar year in which this semester's dates fall.
-        breaks: Dates on which no class is held, as from ``break_days``
-            and ``holiday_days`` combined.
+        closures: Dates on which no class is held, mapped to the
+            placeholder file to put there (``BREAK_FILE`` or
+            ``HOLIDAY_FILE``). Defaults to no closures.
 
     Returns:
         A mapping from class date to session filename covering both tracks
@@ -273,14 +277,15 @@ def schedule_semester(
     if general and tech and tech[0] < general[0]:
         general[0], tech[0] = tech[0], general[0]
 
+    closures = closures or {}
     calendar: dict[date, str] = {}
     for track, track_code in TRACKS.items():
         remaining = session_files(track_code, SEMESTERS[semester])
         for day in dates[track]:
             if not remaining:
                 break
-            # A break or holiday holds X-holiday; the session waits a week.
-            calendar[day] = HOLIDAY_FILE if day in breaks else remaining.pop(0)
+            # A closed day holds its placeholder; the session waits a week.
+            calendar[day] = closures.get(day) or remaining.pop(0)
 
         unscheduled = remaining
         if unscheduled:
@@ -305,11 +310,13 @@ def main() -> None:
     config = json.loads(CONFIG_PATH.read_text())
     year = int(config["year"])
 
-    breaks = break_days(config) | holiday_days(config)
+    # Holidays are added last so they win on dates that are also breaks.
+    closures = {day: BREAK_FILE for day in break_days(config)}
+    closures.update({day: HOLIDAY_FILE for day in holiday_days(config)})
 
     calendar = {}
-    calendar.update(schedule_semester(config, "fall", year, breaks))
-    calendar.update(schedule_semester(config, "spring", year + 1, breaks))
+    calendar.update(schedule_semester(config, "fall", year, closures))
+    calendar.update(schedule_semester(config, "spring", year + 1, closures))
 
     output = {d.strftime("%m-%d-%Y"): f for d, f in sorted(calendar.items())}
     out_path = SCRIPT_DIR / f"syllabus_{year}-{year + 1}.json"
