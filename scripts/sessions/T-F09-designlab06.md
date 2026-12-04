@@ -1,13 +1,14 @@
 ---
-title: "Design Lab: Accessibility + Inclusivity"
+title: "Design Lab: Personal Portfolios"
 track: designlab
 ---
 
 _Reading_
 
-- [Introduction to Web Accessibility](https://webaim.org/intro/)
-- [Constructing a POUR Website](https://webaim.org/articles/pour/)
-- George H. Williams, ["Disability, Universal Design, and the Digital
-  Humanities"](https://dhdebates.gc.cuny.edu/read/untitled-88c11800-9446-469b-a3be-3fdb36bfbd1e/section/2a59a6fe-3e93-43ae-a42f-1b26d1b4becc),
-  _Debates in Digital Humanities 2012_.
-
+- _Your Name Here_, 2021-2022 Praxis Fellows.
+  - [About](https://yournamehere.scholarslab.org/about/)
+  - [Individuality and Solidarity](https://yournamehere.scholarslab.org/individuality-solidarity/)
+  - [Design Ethos](https://yournamehere.scholarslab.org/design-ethos/)
+- Kathleen Blake Yancy,
+  ["ePortfolios"](https://digitalpedagogy.hcommons.org/keyword/ePortfolio/),
+  _Digital Pedagogy in the Humanities: Concepts, Models, and Experiments_, 2016.
