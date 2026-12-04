@@ -1,5 +1,0 @@
----
-title: Thanksgiving Break
----
-
-Rest
