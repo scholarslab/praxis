@@ -1,0 +1,16 @@
+{
+    "fall-general":"Wed 13:00",
+    "fall-tech":"Tue 10:30",
+    "spring-general":"Wed 13:00",
+    "spring-tech":"Tue 13:00",
+    "fall-startdate":"08-25",
+    "fall-enddate":"12-08",
+    "spring-startdate":"01-20",
+    "spring-enddate":"05-04",
+    "breaks":[
+        ["10-03","10-06"],
+        ["11-25","11-29"],
+        ["03-06","03-14"]
+    ]
+
+}
