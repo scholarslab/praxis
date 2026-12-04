@@ -17,6 +17,12 @@ Scheduling rules:
       ``T-F00-codelab01.md`` or ``G-S03.md``. Within a semester, each track's
       files are assigned in filename order, one per week, starting on the
       first matching weekday on or after the semester start date.
+    * The first session of each semester must be a general session. If the
+      first tech meeting day would fall before the first general meeting day,
+      the two swap dates for that first week only. If the semester starts
+      after the tech weekday has already passed, tech simply begins the
+      following week (no swap needed). From the second week on, both tracks
+      meet on their normal weekdays.
     * Scheduling stops when a track runs out of files or the semester end
       date is reached. Any files left over are reported as a warning.
     * Breaks and holidays are not handled yet.
@@ -105,13 +111,35 @@ def session_files(track_code: str, sem_code: str) -> list[str]:
     return sorted(p.name for p in SESSIONS_DIR.glob(f"{prefix}*.md"))
 
 
+def meeting_dates(start: date, end: date, weekday: int) -> list[date]:
+    """List every date on a given weekday within a date range.
+
+    Args:
+        start: First date of the range, inclusive.
+        end: Last date of the range, inclusive.
+        weekday: Weekday to match, as from ``date.weekday()`` (Monday = 0).
+
+    Returns:
+        Dates in ascending order, one per week, starting with the first
+        matching weekday on or after ``start``.
+    """
+    day = start + timedelta(days=(weekday - start.weekday()) % 7)
+    dates = []
+    while day <= end:
+        dates.append(day)
+        day += timedelta(weeks=1)
+    return dates
+
+
 def schedule_semester(config: dict, semester: str, year: int) -> dict[date, str]:
     """Assign one semester's session files to class dates.
 
-    For each track, finds the first meeting weekday on or after the semester
-    start date, then assigns that track's session files one per week until
-    either the files run out or the semester end date passes. If the
-    semester ends before every file is scheduled, a warning listing the
+    Each track meets weekly on its configured weekday between the semester
+    start and end dates. If the first tech meeting would come before the
+    first general meeting, those two first-week dates are swapped so the
+    semester opens with a general session. Session files are then assigned
+    to each track's dates in order until the files or the dates run out. If
+    the semester ends before every file is scheduled, a warning listing the
     unscheduled files is printed to stderr.
 
     Args:
@@ -126,23 +154,29 @@ def schedule_semester(config: dict, semester: str, year: int) -> dict[date, str]
     """
     start = parse_month_day(config[f"{semester}-startdate"], year)
     end = parse_month_day(config[f"{semester}-enddate"], year)
+
+    dates = {
+        track: meeting_dates(start, end, parse_weekday(config[f"{semester}-{track}"]))
+        for track in TRACKS
+    }
+
+    # The semester must open with a general session. Both first dates fall
+    # within the first seven days, so if tech comes first, swap them for
+    # that week only; later weeks keep their normal weekdays.
+    general, tech = dates["general"], dates["tech"]
+    if general and tech and tech[0] < general[0]:
+        general[0], tech[0] = tech[0], general[0]
+
     calendar: dict[date, str] = {}
-
     for track, track_code in TRACKS.items():
-        weekday = parse_weekday(config[f"{semester}-{track}"])
         files = session_files(track_code, SEMESTERS[semester])
+        calendar.update(zip(dates[track], files))
 
-        # First meeting day on or after the semester start.
-        day = start + timedelta(days=(weekday - start.weekday()) % 7)
-        remaining = list(files)
-        while remaining and day <= end:
-            calendar[day] = remaining.pop(0)
-            day += timedelta(weeks=1)
-
-        if remaining:
+        unscheduled = files[len(dates[track]):]
+        if unscheduled:
             print(
                 f"Warning: {semester} {track} ran out of dates; "
-                f"{len(remaining)} unscheduled: {', '.join(remaining)}",
+                f"{len(unscheduled)} unscheduled: {', '.join(unscheduled)}",
                 file=sys.stderr,
             )
 
