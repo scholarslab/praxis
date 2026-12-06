@@ -4,7 +4,7 @@
 Reads ``config.json`` and the session files in ``sessions/``, then writes
 ``syllabus_<year>-<year+1>.csv``, a CSV file with a ``date,session`` header
 and one row per class date, in date order. Each row gives the date
-(formatted ``"MM-DD-YYYY"``) and the name of the session markdown file taught
+(formatted ``"YYYY-MM-DD"``) and the name of the session markdown file taught
 on that date.
 
 Scheduling rules:
@@ -346,7 +346,7 @@ def main() -> None:
     semester in ``year + 1``, skipping configured breaks and holidays, then
     writes the combined calendar, sorted by date, to
     ``SCRIPT_DIR/syllabus_<year>-<year+1>.csv`` with ``date`` and
-    ``session`` columns. Dates are written as ``"MM-DD-YYYY"`` strings.
+    ``session`` columns. Dates are written as ``"YYYY-MM-DD"`` strings.
     """
     config = json.loads(CONFIG_PATH.read_text())
     year = int(config["year"])
@@ -373,7 +373,7 @@ def main() -> None:
         writer = csv.writer(f)
         writer.writerow(["date", "session"])
         for day, session in sorted(calendar.items()):
-            writer.writerow([day.strftime("%m-%d-%Y"), session])
+            writer.writerow([day.isoformat(), session])
     print(f"Wrote {len(calendar)} sessions to {out_path}")
 
 
