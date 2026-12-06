@@ -25,8 +25,15 @@ Scheduling rules:
       after the tech weekday has already passed, tech simply begins the
       following week (no swap needed). From the second week on, both tracks
       meet on their normal weekdays.
-    * Scheduling stops when a track runs out of files or the semester end
-      date is reached. Any files left over are reported as a warning.
+    * Every meeting date through the semester end gets a row. If the
+      semester ends before a track's files are used up, the leftover files
+      are reported as a warning.
+    * When one track runs out of files before the other, its remaining
+      meeting dates get a blank session until the other track also finishes.
+      Once both tracks have finished (after the last real session of the
+      semester), the fall leaves remaining dates blank while the spring
+      fills them with ``X-praxathon.md``. Break and holiday dates always get
+      their placeholder file.
     * Breaks come from the config ``breaks`` list of inclusive
       ``["MM-DD", "MM-DD"]`` ranges. A break date in a month on or after the
       fall start month belongs to the config ``year``; earlier months belong
@@ -87,6 +94,11 @@ BREAK_FILE = "X-break.md"
 #: Session file placed on a meeting date that falls on a holiday. Takes
 #: precedence over ``BREAK_FILE`` when a date is both.
 HOLIDAY_FILE = "X-holiday.md"
+#: Session value (blank) for meeting dates left over after a track runs out
+#: of files.
+NO_SESSION = ""
+#: Session file for spring meeting dates after both tracks have finished.
+PRAXATHON_FILE = "X-praxathon.md"
 #: Country and subdivision whose holidays the config identifiers refer to.
 HOLIDAY_COUNTRY = "US"
 HOLIDAY_SUBDIV = "VA"
@@ -238,7 +250,11 @@ def holiday_days(config: dict) -> set[date]:
 
 
 def schedule_semester(
-    config: dict, semester: str, year: int, closures: dict[date, str] | None = None
+    config: dict,
+    semester: str,
+    year: int,
+    closures: dict[date, str] | None = None,
+    after_done: str = NO_SESSION,
 ) -> dict[date, str]:
     """Assign one semester's session files to class dates.
 
@@ -248,9 +264,14 @@ def schedule_semester(
     semester opens with a general session. Session files are then assigned
     to each track's dates in order. A date listed in ``closures`` gets its
     placeholder file instead, and the pending session moves to the track's
-    next date. Assignment stops when the files or the dates run out. If
-    the semester ends before every file is scheduled, a warning listing the
-    unscheduled files is printed to stderr.
+    next date.
+
+    Every meeting date through the semester end is filled. Once a track runs
+    out of files, its later dates get ``NO_SESSION`` while the other track
+    is still teaching, and ``after_done`` once both tracks have finished
+    (that is, after the semester's last real session). If the semester ends
+    before every file is scheduled, a warning listing the unscheduled files
+    is printed to stderr.
 
     Args:
         config: Parsed ``config.json`` contents.
@@ -260,6 +281,8 @@ def schedule_semester(
         closures: Dates on which no class is held, mapped to the
             placeholder file to put there (``BREAK_FILE`` or
             ``HOLIDAY_FILE``). Defaults to no closures.
+        after_done: Session value for dates after both tracks have run out
+            of files. Defaults to ``NO_SESSION`` (blank).
 
     Returns:
         A mapping from class date to session filename covering both tracks
@@ -282,21 +305,33 @@ def schedule_semester(
 
     closures = closures or {}
     calendar: dict[date, str] = {}
+    leftover: list[date] = []  # Open dates after a track ran out of files.
+    # Date of the semester's last real session. A track that never runs out
+    # of files never finishes, so nothing counts as "after both are done".
+    last_session = date.min
+
     for track, track_code in TRACKS.items():
         remaining = session_files(track_code, SEMESTERS[semester])
         for day in dates[track]:
-            if not remaining:
-                break
-            # A closed day holds its placeholder; the session waits a week.
-            calendar[day] = closures.get(day) or remaining.pop(0)
+            if day in closures:
+                # A closed day holds its placeholder; the session waits a week.
+                calendar[day] = closures[day]
+            elif remaining:
+                calendar[day] = remaining.pop(0)
+                last_session = max(last_session, day)
+            else:
+                leftover.append(day)
 
-        unscheduled = remaining
-        if unscheduled:
+        if remaining:
+            last_session = date.max
             print(
                 f"Warning: {semester} {track} ran out of dates; "
-                f"{len(unscheduled)} unscheduled: {', '.join(unscheduled)}",
+                f"{len(remaining)} unscheduled: {', '.join(remaining)}",
                 file=sys.stderr,
             )
+
+    for day in leftover:
+        calendar[day] = after_done if day > last_session else NO_SESSION
 
     return calendar
 
@@ -319,7 +354,9 @@ def main() -> None:
 
     calendar = {}
     calendar.update(schedule_semester(config, "fall", year, closures))
-    calendar.update(schedule_semester(config, "spring", year + 1, closures))
+    calendar.update(
+        schedule_semester(config, "spring", year + 1, closures, PRAXATHON_FILE)
+    )
 
     out_path = SCRIPT_DIR / f"syllabus_{year}-{year + 1}.csv"
     with out_path.open("w", newline="") as f:
