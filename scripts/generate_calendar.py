@@ -33,7 +33,8 @@ Scheduling rules:
       Once both tracks have finished (after the last real session of the
       semester), the fall leaves remaining dates blank while the spring
       fills them with ``X-praxathon.md``. Break and holiday dates always get
-      their placeholder file.
+      their placeholder file. A warning is printed if the spring has fewer
+      than ``MIN_PRAXATHON_SESSIONS`` praxathon dates.
     * Breaks come from the config ``breaks`` list of inclusive
       ``["MM-DD", "MM-DD"]`` ranges. A break date in a month on or after the
       fall start month belongs to the config ``year``; earlier months belong
@@ -99,6 +100,8 @@ HOLIDAY_FILE = "X-holiday.md"
 NO_SESSION = ""
 #: Session file for spring meeting dates after both tracks have finished.
 PRAXATHON_FILE = "X-praxathon.md"
+#: Minimum number of spring praxathon dates before a warning is printed.
+MIN_PRAXATHON_SESSIONS = 8
 #: Country and subdivision whose holidays the config identifiers refer to.
 HOLIDAY_COUNTRY = "US"
 HOLIDAY_SUBDIV = "VA"
@@ -354,9 +357,16 @@ def main() -> None:
 
     calendar = {}
     calendar.update(schedule_semester(config, "fall", year, closures))
-    calendar.update(
-        schedule_semester(config, "spring", year + 1, closures, PRAXATHON_FILE)
-    )
+    spring = schedule_semester(config, "spring", year + 1, closures, PRAXATHON_FILE)
+    calendar.update(spring)
+
+    praxathons = sum(1 for f in spring.values() if f == PRAXATHON_FILE)
+    if praxathons < MIN_PRAXATHON_SESSIONS:
+        print(
+            f"Warning: spring has only {praxathons} praxathon sessions "
+            f"(minimum {MIN_PRAXATHON_SESSIONS})",
+            file=sys.stderr,
+        )
 
     out_path = SCRIPT_DIR / f"syllabus_{year}-{year + 1}.csv"
     with out_path.open("w", newline="") as f:
