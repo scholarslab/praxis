@@ -2,15 +2,17 @@
 """Generate a year's class calendar mapping dates to session files.
 
 Reads ``config.json`` and the session files in ``sessions/``, then writes
-``syllabus_<year>-<year+1>.json``, a JSON object that maps each class date
-(formatted ``"MM-DD-YYYY"``) to the name of the session markdown file taught
+``syllabus_<year>-<year+1>.csv``, a CSV file with a ``date,session`` header
+and one row per class date, in date order. Each row gives the date
+(formatted ``"MM-DD-YYYY"``) and the name of the session markdown file taught
 on that date.
 
 Scheduling rules:
     * The class has two tracks, general (files starting with ``G``) and tech
       (files starting with ``T``). Each track meets at most once per week, on
       the weekday given in the config (for example ``"fall-tech": "Tue 10:30"``
-      means tech meets on Tuesdays in the fall). Times are currently ignored.
+      means tech meets on Tuesdays in the fall). Times are used to determine
+      order of sessions if the two sessions fall on the same day.
     * The year has two semesters, fall (``F``) and spring (``S``). Fall dates
       use the config ``year``; spring dates use the following year.
     * Session files are named ``<track>-<semester><NN>...md``, e.g.
@@ -35,10 +37,10 @@ Scheduling rules:
     * Holidays come from the config ``holidays`` list of identifiers, which
       are holiday names as used by the ``holidays`` library for the US with
       Virginia state holidays (e.g. ``"Labor Day"``). Each holiday's actual
-      date is used, not a shifted "observed" weekday. A meeting day that
-      lands on a holiday is handled like a break day, but gets
-      ``X-holiday.md``. A date that is both a holiday and a break day gets
-      ``X-holiday.md``.
+      date is used, not a shifted "observed" weekday. Observed/additional
+      days off must be accounted as a break. A meeting day that lands on a
+      holiday is handled like a break day, but gets ``X-holiday.md``. A
+      date that is both a holiday and a break day gets ``X-holiday.md``.
 
 Usage (from the ``scripts/`` directory, using uv)::
 
@@ -59,6 +61,7 @@ Expected ``config.json`` keys:
         ``holidays.US(subdiv="VA")``, on which no class is held.
 """
 
+import csv
 import json
 import sys
 from datetime import date, datetime, timedelta
@@ -299,13 +302,13 @@ def schedule_semester(
 
 
 def main() -> None:
-    """Build the full-year calendar and write it to a JSON file.
+    """Build the full-year calendar and write it to a CSV file.
 
     Schedules the fall semester in the config ``year`` and the spring
     semester in ``year + 1``, skipping configured breaks and holidays, then
     writes the combined calendar, sorted by date, to
-    ``SCRIPT_DIR/syllabus_<year>-<year+1>.json``. Dates are written as
-    ``"MM-DD-YYYY"`` strings.
+    ``SCRIPT_DIR/syllabus_<year>-<year+1>.csv`` with ``date`` and
+    ``session`` columns. Dates are written as ``"MM-DD-YYYY"`` strings.
     """
     config = json.loads(CONFIG_PATH.read_text())
     year = int(config["year"])
@@ -318,10 +321,13 @@ def main() -> None:
     calendar.update(schedule_semester(config, "fall", year, closures))
     calendar.update(schedule_semester(config, "spring", year + 1, closures))
 
-    output = {d.strftime("%m-%d-%Y"): f for d, f in sorted(calendar.items())}
-    out_path = SCRIPT_DIR / f"syllabus_{year}-{year + 1}.json"
-    out_path.write_text(json.dumps(output, indent=4) + "\n")
-    print(f"Wrote {len(output)} sessions to {out_path}")
+    out_path = SCRIPT_DIR / f"syllabus_{year}-{year + 1}.csv"
+    with out_path.open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["date", "session"])
+        for day, session in sorted(calendar.items()):
+            writer.writerow([day.strftime("%m-%d-%Y"), session])
+    print(f"Wrote {len(calendar)} sessions to {out_path}")
 
 
 if __name__ == "__main__":
