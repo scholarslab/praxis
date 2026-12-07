@@ -2,15 +2,17 @@
 """Generate a year's class calendar mapping dates to session files.
 
 Reads ``config.json`` and the session files in ``sessions/``, then writes
-``syllabus_<year>-<year+1>.json``, a JSON object that maps each class date
-(formatted ``"MM-DD-YYYY"``) to the name of the session markdown file taught
+``syllabus_<year>-<year+1>.csv``, a CSV file with a ``date,session`` header
+and one row per class date, in date order. Each row gives the date
+(formatted ``"YYYY-MM-DD"``) and the name of the session markdown file taught
 on that date.
 
 Scheduling rules:
     * The class has two tracks, general (files starting with ``G``) and tech
       (files starting with ``T``). Each track meets at most once per week, on
       the weekday given in the config (for example ``"fall-tech": "Tue 10:30"``
-      means tech meets on Tuesdays in the fall). Times are currently ignored.
+      means tech meets on Tuesdays in the fall). Times are used to determine
+      order of sessions if the two sessions fall on the same day.
     * The year has two semesters, fall (``F``) and spring (``S``). Fall dates
       use the config ``year``; spring dates use the following year.
     * Session files are named ``<track>-<semester><NN>...md``, e.g.
@@ -23,8 +25,16 @@ Scheduling rules:
       after the tech weekday has already passed, tech simply begins the
       following week (no swap needed). From the second week on, both tracks
       meet on their normal weekdays.
-    * Scheduling stops when a track runs out of files or the semester end
-      date is reached. Any files left over are reported as a warning.
+    * Every meeting date through the semester end gets a row. If the
+      semester ends before a track's files are used up, the leftover files
+      are reported as a warning.
+    * When one track runs out of files before the other, its remaining
+      meeting dates get a blank session until the other track also finishes.
+      Once both tracks have finished (after the last real session of the
+      semester), the fall leaves remaining dates blank while the spring
+      fills them with ``X-praxathon.md``. Break and holiday dates always get
+      their placeholder file. A warning is printed if the spring has fewer
+      than ``MIN_PRAXATHON_SESSIONS`` praxathon dates.
     * Breaks come from the config ``breaks`` list of inclusive
       ``["MM-DD", "MM-DD"]`` ranges. A break date in a month on or after the
       fall start month belongs to the config ``year``; earlier months belong
@@ -35,10 +45,10 @@ Scheduling rules:
     * Holidays come from the config ``holidays`` list of identifiers, which
       are holiday names as used by the ``holidays`` library for the US with
       Virginia state holidays (e.g. ``"Labor Day"``). Each holiday's actual
-      date is used, not a shifted "observed" weekday. A meeting day that
-      lands on a holiday is handled like a break day, but gets
-      ``X-holiday.md``. A date that is both a holiday and a break day gets
-      ``X-holiday.md``.
+      date is used, not a shifted "observed" weekday. Observed/additional
+      days off must be accounted as a break. A meeting day that lands on a
+      holiday is handled like a break day, but gets ``X-holiday.md``. A
+      date that is both a holiday and a break day gets ``X-holiday.md``.
 
 Usage (from the ``scripts/`` directory, using uv)::
 
@@ -59,6 +69,7 @@ Expected ``config.json`` keys:
         ``holidays.US(subdiv="VA")``, on which no class is held.
 """
 
+import csv
 import json
 import sys
 from datetime import date, datetime, timedelta
@@ -84,6 +95,13 @@ BREAK_FILE = "X-break.md"
 #: Session file placed on a meeting date that falls on a holiday. Takes
 #: precedence over ``BREAK_FILE`` when a date is both.
 HOLIDAY_FILE = "X-holiday.md"
+#: Session value (blank) for meeting dates left over after a track runs out
+#: of files.
+NO_SESSION = ""
+#: Session file for spring meeting dates after both tracks have finished.
+PRAXATHON_FILE = "X-praxathon.md"
+#: Minimum number of spring praxathon dates before a warning is printed.
+MIN_PRAXATHON_SESSIONS = 8
 #: Country and subdivision whose holidays the config identifiers refer to.
 HOLIDAY_COUNTRY = "US"
 HOLIDAY_SUBDIV = "VA"
@@ -235,7 +253,11 @@ def holiday_days(config: dict) -> set[date]:
 
 
 def schedule_semester(
-    config: dict, semester: str, year: int, closures: dict[date, str] | None = None
+    config: dict,
+    semester: str,
+    year: int,
+    closures: dict[date, str] | None = None,
+    after_done: str = NO_SESSION,
 ) -> dict[date, str]:
     """Assign one semester's session files to class dates.
 
@@ -245,9 +267,14 @@ def schedule_semester(
     semester opens with a general session. Session files are then assigned
     to each track's dates in order. A date listed in ``closures`` gets its
     placeholder file instead, and the pending session moves to the track's
-    next date. Assignment stops when the files or the dates run out. If
-    the semester ends before every file is scheduled, a warning listing the
-    unscheduled files is printed to stderr.
+    next date.
+
+    Every meeting date through the semester end is filled. Once a track runs
+    out of files, its later dates get ``NO_SESSION`` while the other track
+    is still teaching, and ``after_done`` once both tracks have finished
+    (that is, after the semester's last real session). If the semester ends
+    before every file is scheduled, a warning listing the unscheduled files
+    is printed to stderr.
 
     Args:
         config: Parsed ``config.json`` contents.
@@ -257,6 +284,8 @@ def schedule_semester(
         closures: Dates on which no class is held, mapped to the
             placeholder file to put there (``BREAK_FILE`` or
             ``HOLIDAY_FILE``). Defaults to no closures.
+        after_done: Session value for dates after both tracks have run out
+            of files. Defaults to ``NO_SESSION`` (blank).
 
     Returns:
         A mapping from class date to session filename covering both tracks
@@ -279,33 +308,45 @@ def schedule_semester(
 
     closures = closures or {}
     calendar: dict[date, str] = {}
+    leftover: list[date] = []  # Open dates after a track ran out of files.
+    # Date of the semester's last real session. A track that never runs out
+    # of files never finishes, so nothing counts as "after both are done".
+    last_session = date.min
+
     for track, track_code in TRACKS.items():
         remaining = session_files(track_code, SEMESTERS[semester])
         for day in dates[track]:
-            if not remaining:
-                break
-            # A closed day holds its placeholder; the session waits a week.
-            calendar[day] = closures.get(day) or remaining.pop(0)
+            if day in closures:
+                # A closed day holds its placeholder; the session waits a week.
+                calendar[day] = closures[day]
+            elif remaining:
+                calendar[day] = remaining.pop(0)
+                last_session = max(last_session, day)
+            else:
+                leftover.append(day)
 
-        unscheduled = remaining
-        if unscheduled:
+        if remaining:
+            last_session = date.max
             print(
                 f"Warning: {semester} {track} ran out of dates; "
-                f"{len(unscheduled)} unscheduled: {', '.join(unscheduled)}",
+                f"{len(remaining)} unscheduled: {', '.join(remaining)}",
                 file=sys.stderr,
             )
+
+    for day in leftover:
+        calendar[day] = after_done if day > last_session else NO_SESSION
 
     return calendar
 
 
 def main() -> None:
-    """Build the full-year calendar and write it to a JSON file.
+    """Build the full-year calendar and write it to a CSV file.
 
     Schedules the fall semester in the config ``year`` and the spring
     semester in ``year + 1``, skipping configured breaks and holidays, then
     writes the combined calendar, sorted by date, to
-    ``SCRIPT_DIR/syllabus_<year>-<year+1>.json``. Dates are written as
-    ``"MM-DD-YYYY"`` strings.
+    ``SCRIPT_DIR/syllabus_<year>-<year+1>.csv`` with ``date`` and
+    ``session`` columns. Dates are written as ``"YYYY-MM-DD"`` strings.
     """
     config = json.loads(CONFIG_PATH.read_text())
     year = int(config["year"])
@@ -316,12 +357,24 @@ def main() -> None:
 
     calendar = {}
     calendar.update(schedule_semester(config, "fall", year, closures))
-    calendar.update(schedule_semester(config, "spring", year + 1, closures))
+    spring = schedule_semester(config, "spring", year + 1, closures, PRAXATHON_FILE)
+    calendar.update(spring)
 
-    output = {d.strftime("%m-%d-%Y"): f for d, f in sorted(calendar.items())}
-    out_path = SCRIPT_DIR / f"syllabus_{year}-{year + 1}.json"
-    out_path.write_text(json.dumps(output, indent=4) + "\n")
-    print(f"Wrote {len(output)} sessions to {out_path}")
+    praxathons = sum(1 for f in spring.values() if f == PRAXATHON_FILE)
+    if praxathons < MIN_PRAXATHON_SESSIONS:
+        print(
+            f"Warning: spring has only {praxathons} praxathon sessions "
+            f"(minimum {MIN_PRAXATHON_SESSIONS})",
+            file=sys.stderr,
+        )
+
+    out_path = SCRIPT_DIR / f"syllabus_{year}-{year + 1}.csv"
+    with out_path.open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["date", "session"])
+        for day, session in sorted(calendar.items()):
+            writer.writerow([day.isoformat(), session])
+    print(f"Wrote {len(calendar)} sessions to {out_path}")
 
 
 if __name__ == "__main__":
