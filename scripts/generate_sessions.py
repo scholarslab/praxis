@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Copy session files into dated output folders, one per syllabus.
+"""Copy session files into a dated output folder for one syllabus.
 
-For every ``syllabus_<years>.csv`` in this directory (as written by
-``generate_calendar.py``), creates ``output/<years>/`` and copies each
-row's session file from ``sessions/`` into it, renamed to the row's date.
+Picks the latest ``syllabus_<years>.csv`` in this directory (as written by
+``generate_calendar.py``), or the one for the academic year given on the
+command line, creates ``output/<years>/`` and copies each row's session
+file from ``sessions/`` into it, renamed to the row's date.
 For example, the row ``2026-08-25,G-F00.md`` in ``syllabus_2026-2027.csv``
 produces ``output/2026-2027/2026-08-25.md``, a copy of ``sessions/G-F00.md``.
 
@@ -16,9 +17,12 @@ Rules:
 
 Usage (from the ``scripts/`` directory)::
 
-    uv run generate_sessions.py
+    uv run generate_sessions.py            # latest syllabus
+    uv run generate_sessions.py 2026       # same as 2026-2027
+    uv run generate_sessions.py 2026-2027
 """
 
+import argparse
 import csv
 import re
 import shutil
@@ -50,6 +54,35 @@ def find_syllabi() -> list[tuple[str, Path]]:
         if match:
             syllabi.append((match.group(1), path))
     return syllabi
+
+
+def parse_years(value: str) -> str:
+    """Normalize an academic year argument to ``"YYYY-YYYY"`` form.
+
+    Args:
+        value: Either a single starting year (``"2026"``, meaning
+            2026-2027) or a hyphenated pair of consecutive years
+            (``"2026-2027"``).
+
+    Returns:
+        The years in hyphenated form, e.g. ``"2026-2027"``.
+
+    Raises:
+        argparse.ArgumentTypeError: If ``value`` is in neither form, or the
+            two years aren't consecutive.
+    """
+    match = re.fullmatch(r"(\d{4})(?:-(\d{4}))?", value.strip())
+    if not match:
+        raise argparse.ArgumentTypeError(
+            f"invalid year {value!r}: use YYYY or YYYY-YYYY, e.g. 2026 or 2026-2027"
+        )
+    start = int(match.group(1))
+    end = int(match.group(2)) if match.group(2) else start + 1
+    if end != start + 1:
+        raise argparse.ArgumentTypeError(
+            f"invalid year {value!r}: second year must follow the first"
+        )
+    return f"{start}-{end}"
 
 
 def copy_sessions(syllabus: Path, out_dir: Path) -> int:
@@ -91,17 +124,44 @@ def copy_sessions(syllabus: Path, out_dir: Path) -> int:
 
 
 def main() -> None:
-    """Copy session files for every syllabus CSV into ``output/<years>/``."""
-    syllabi = find_syllabi()
+    """Copy session files for one syllabus CSV into ``output/<years>/``.
+
+    Uses the syllabus for the year given on the command line, or the latest
+    (highest year) one if none is given.
+    """
+    parser = argparse.ArgumentParser(
+        description="Copy session files into output/<years>/ for one syllabus."
+    )
+    parser.add_argument(
+        "year",
+        nargs="?",
+        type=parse_years,
+        help="academic year, as YYYY (e.g. 2026 for 2026-2027) or YYYY-YYYY; "
+        "defaults to the latest syllabus",
+    )
+    args = parser.parse_args()
+
+    syllabi = dict(find_syllabi())
     if not syllabi:
         print(f"No syllabus_<years>.csv files found in {SCRIPT_DIR}", file=sys.stderr)
-        return
+        sys.exit(1)
 
-    for years, path in syllabi:
-        out_dir = OUTPUT_DIR / years
-        count = copy_sessions(path, out_dir)
-        print(f"Copied {count} sessions from {path.name} to {out_dir}")
+    if args.year:
+        years = args.year
+        if years not in syllabi:
+            print(
+                f"No syllabus_{years}.csv found in {SCRIPT_DIR}; available: "
+                f"{', '.join(sorted(syllabi))}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+    else:
+        years = max(syllabi)
 
+    path = syllabi[years]
+    out_dir = OUTPUT_DIR / years
+    count = copy_sessions(path, out_dir)
+    print(f"Copied {count} sessions from {path.name} to {out_dir}")
 
 if __name__ == "__main__":
     main()
