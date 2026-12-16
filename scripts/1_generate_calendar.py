@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate a year's class calendar mapping dates to session files.
 
-Reads ``config.json`` and the session files in ``sessions/``, then writes
-``syllabus_<year>-<year+1>.csv``, a CSV file with a ``date,session`` header
+Reads ``calendar_config.json`` and the session files in ``sessions/``, then writes
+``calendar_<year>-<year+1>.csv``, a CSV file with a ``date,session`` header
 and one row per class date, in date order. Each row gives the date
 (formatted ``"YYYY-MM-DD"``) and the name of the session markdown file taught
 on that date.
@@ -57,7 +57,7 @@ Usage (from the ``scripts/`` directory, using uv)::
 uv creates the virtual environment and installs the dependencies listed in
 ``pyproject.toml`` on first run.
 
-Expected ``config.json`` keys:
+Expected ``calendar_config.json`` keys:
     year (int): Calendar year in which the fall semester begins.
     fall-general, fall-tech, spring-general, spring-tech (str): Meeting
         weekday and time, e.g. ``"Wed 13:00"``.
@@ -79,8 +79,8 @@ import holidays
 
 #: Directory containing this script; config and output files live here.
 SCRIPT_DIR = Path(__file__).resolve().parent
-#: Path to the syllabus configuration file.
-CONFIG_PATH = SCRIPT_DIR / "config.json"
+#: Path to the calendar configuration file.
+CONFIG_PATH = SCRIPT_DIR / "calendar_config.json"
 #: Directory holding one markdown file per class session.
 SESSIONS_DIR = SCRIPT_DIR / "sessions"
 
@@ -187,7 +187,7 @@ def break_days(config: dict) -> set[date]:
     months use ``year + 1``. This lets a single range span New Year.
 
     Args:
-        config: Parsed ``config.json`` contents. Reads ``year``,
+        config: Parsed ``calendar_config.json`` contents. Reads ``year``,
             ``fall-startdate`` and the optional ``breaks`` list.
 
     Returns:
@@ -224,7 +224,7 @@ def holiday_days(config: dict) -> set[date]:
     ``year + 1``) are searched.
 
     Args:
-        config: Parsed ``config.json`` contents. Reads ``year`` and the
+        config: Parsed ``calendar_config.json`` contents. Reads ``year`` and the
             optional ``holidays`` list.
 
     Returns:
@@ -277,7 +277,7 @@ def schedule_semester(
     is printed to stderr.
 
     Args:
-        config: Parsed ``config.json`` contents.
+        config: Parsed ``calendar_config.json`` contents.
         semester: ``"fall"`` or ``"spring"``; selects the config keys and
             session filename letter to use.
         year: Calendar year in which this semester's dates fall.
@@ -345,7 +345,7 @@ def main() -> None:
     Schedules the fall semester in the config ``year`` and the spring
     semester in ``year + 1``, skipping configured breaks and holidays, then
     writes the combined calendar, sorted by date, to
-    ``SCRIPT_DIR/syllabus_<year>-<year+1>.csv`` with ``date`` and
+    ``SCRIPT_DIR/calendar_<year>-<year+1>.csv`` with ``date`` and
     ``session`` columns. Dates are written as ``"YYYY-MM-DD"`` strings.
     """
     config = json.loads(CONFIG_PATH.read_text())
@@ -368,7 +368,7 @@ def main() -> None:
             file=sys.stderr,
         )
 
-    out_path = SCRIPT_DIR / f"syllabus_{year}-{year + 1}.csv"
+    out_path = SCRIPT_DIR / f"calendar_{year}-{year + 1}.csv"
     with out_path.open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["date", "session"])

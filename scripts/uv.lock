@@ -15,7 +15,7 @@ wheels = [
 ]
 
 [[package]]
-name = "praxis-syllabus-scripts"
+name = "praxis-calendar-scripts"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
