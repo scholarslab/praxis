@@ -180,7 +180,7 @@
 
   <section id="left">
     <div class="heading">
-      <label for="csv"><b>Paste calendar CSV here</b></label>
+      <label for="csv"><b>Calendar CSV</b></label>
     </div>
     <textarea id="csv" spellcheck="false" placeholder="date,session&#10;2026-08-25,G-F00.md"></textarea>
     <div id="error" role="alert"></div>
@@ -198,27 +198,21 @@ Either way, a session dropped on an empty slot just moves there and leaves its o
           <div class="dual">
             <div class="track"></div>
             <div class="fill" id="praxFill"></div>
-            <input type="range" id="minPraxathons" min="0" max="20" step="1" value="7" aria-label="Minimum praxathon sessions">
-            <input type="range" id="maxPraxathons" min="0" max="20" step="1" value="10" aria-label="Maximum praxathon sessions">
+            <input type="range" id="minPraxathons" min="0" max="16" step="1" value="7" aria-label="Minimum praxathon sessions">
+            <input type="range" id="maxPraxathons" min="0" max="16" step="1" value="10" aria-label="Maximum praxathon sessions">
           </div>
-          <output id="praxRange" for="minPraxathons maxPraxathons"></output>
         </div>
-        <span>Praxathon sessions</span>
+        <span><output id="praxRange" for="minPraxathons maxPraxathons"></output> Praxathon sessions</span>
       </div>
     </fieldset>
 
     <fieldset id="instructions">
       <legend>Instructions</legend>
       <ul>
-        <li><span class="lock-icon"></span> Dates are fixed. Drag the session cards between dates; sessions in the way are pushed to later dates.</li>
-        <li>The slots the cards left are closed up, unless "Leave blank slots on move" is ticked or the cards were dropped on an empty slot.</li>
-        <li>Click a card to select it. Ctrl/⌘-click adds or removes; Shift-click selects a range (one semester at a time).</li>
-        <li>Drop on the top or bottom half of a card to place before or after it, or on an empty slot to fill it.</li>
-        <li>✕ deletes a session; the Delete key removes all selected sessions.</li>
-        <li>On an empty date, "↑ Move later sessions up" pulls the rest of that semester's sessions up one date.</li>
-        <li>X-praxathon.md fills the empty dates after spring's last session, up to the slider's maximum.</li>
+        <li>Ctrl/⌘-click or Shift-click to select several sessions in one semester, then drag any of them to move them together.</li>
+        <li>Delete or Backspace deletes the selected sessions; Esc clears the selection.</li>
         <li>Ctrl/⌘+Z undoes; Ctrl/⌘+Shift+Z or Ctrl/⌘+Y redoes.</li>
-        <li>📂 Open loads a CSV file. 💾 Save asks where to save the CSV in Chrome and Edge, starting beside the opened file; other browsers download it.</li>
+        <li>Praxathon sessions are dynamically placed at the end of the spring semester after regular sessions have been exhausted.</li>
       </ul>
     </fieldset>
   </section>
@@ -869,7 +863,6 @@ document.addEventListener("keydown", e => {
   else if (e.key === "Escape") { clearSelection(); paintSelection(); }
 });
 
-document.querySelectorAll(".lock-icon").forEach(span => span.replaceWith(lockIcon()));
 updatePraxathonRange();
 load();
 </script>
