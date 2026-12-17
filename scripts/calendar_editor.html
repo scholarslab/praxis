@@ -108,8 +108,7 @@
   .slot.above .card { box-shadow: 0 -3px 0 #0057d8; }
   .slot.below .card { box-shadow: 0 3px 0 #0057d8; }
   .slot.into .card { border: 2px solid #0057d8; background: #e6efff; }
-  .end { grid-column: 1 / -1; border-top: 1px dashed #c9c4b8; color: #888; text-align: center; padding: 6px; }
-  .end.above { box-shadow: inset 0 3px 0 #0057d8; }
+  .empty-state { grid-column: 1 / -1; color: #888; text-align: center; padding: 6px; }
   .lock { width: .8em; height: .95em; fill: currentColor; vertical-align: -1px; }
   .warning { background: #ffd6d6; color: #8a0010; border: 1px solid #8a0010; padding: 6px 10px; margin-bottom: 6px; }
 </style>
@@ -139,7 +138,8 @@
       <label><input type="checkbox" id="editNames"> Edit session names</label>
       <label><input type="checkbox" id="moveX"> Move/delete X sessions</label>
       <label title="Checked: a moved session leaves an empty slot behind, and the sessions it lands on are pushed down.
-Unchecked: the sessions after the slot it left move up to close it, so the semester keeps the same number of slots.">
+Unchecked: the sessions after the slot it left move up to close it, so the semester keeps the same number of slots.
+Either way, a session dropped on an empty slot just moves there and leaves its old slot empty.">
         <input type="checkbox" id="leaveBlanks"> Leave blank slots on move</label>
       <div class="praxathons">
         <div class="slider">
@@ -157,7 +157,7 @@ Unchecked: the sessions after the slot it left move up to close it, so the semes
       <legend>Instructions</legend>
       <ul>
         <li><svg class="lock" viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y="6" width="10" height="7.5" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> Dates are fixed. Drag the session cards between dates; sessions in the way are pushed to later dates.</li>
-        <li>The slots the cards left are closed up, unless "Leave blank slots on move" is ticked.</li>
+        <li>The slots the cards left are closed up, unless "Leave blank slots on move" is ticked or the cards were dropped on an empty slot.</li>
         <li>Click a card to select it. Ctrl/⌘-click adds or removes; Shift-click selects a range (one semester at a time).</li>
         <li>Drop on the top or bottom half of a card to place before or after it, or on an empty slot to fill it.</li>
         <li>✕ deletes a session; the Delete key removes all selected sessions.</li>
@@ -276,11 +276,17 @@ function moveRows(sem, picked, target) {
   const rows = model.semesters[sem];
   const indexes = [...picked].sort((a, b) => a - b);
   const first = indexes[0], last = indexes[indexes.length - 1];
-  // Dropping a block onto itself, or just before the session after it,
-  // changes nothing. Dropping it into an empty slot just below does move it.
-  const intoEmptyBelow = target === last + 1 && target < rows.length && isEmpty(rows[target]);
-  if (last - first === indexes.length - 1 && target >= first && target <= last + 1 && !intoEmptyBelow)
-    return picked;
+  // Dropping a block right above or below itself (dropping it into an empty
+  // slot just below is an ordinary move). With blank slots kept, this opens
+  // one empty slot where the block started and moves the block and the
+  // sessions after it down by one. Otherwise it changes nothing.
+  // Dropped into an empty slot (or a praxathon one), rather than between sessions.
+  const intoEmpty = target < rows.length && isEmpty(rows[target]);
+  const intoEmptyBelow = intoEmpty && target === last + 1;
+  if (last - first === indexes.length - 1 && target >= first && target <= last + 1 && !intoEmptyBelow) {
+    if (!$("leaveBlanks").checked) return picked;
+    target = first + 1;
+  }
 
   // Tag the moving sessions so they can be found again afterwards.
   const TAG = model.header.length;
@@ -294,7 +300,8 @@ function moveRows(sem, picked, target) {
     setPayload(rows[i], queue.shift());
   }
   // Unless blanks are kept, close each slot the sessions left, bottom first.
-  if (!$("leaveBlanks").checked)
+  // A move into an empty slot always leaves the old slot empty instead.
+  if (!$("leaveBlanks").checked && !intoEmpty)
     for (const i of [...indexes].reverse()) if (isEmpty(rows[i])) pullUp(sem, i);
   trimOverflow(rows);
 
@@ -565,7 +572,7 @@ function render() {
       el("div", { className: "headrow" },
         el("div", { className: "datehead" }, lockIcon(), " date"),
         el("div", { className: "cardhead" }, el("div"), el("div", { textContent: "session" }), el("div"))),
-      el("div", { className: "end", textContent: "Paste a calendar CSV on the left to start editing." }));
+      el("div", { className: "empty-state", textContent: "Paste a calendar CSV on the left to start editing." }));
     grid.style.setProperty("--payload", 1);
     gui.append(el("section", { className: "semester" }, el("h2", { textContent: "Calendar" }), grid));
     return;
@@ -585,9 +592,7 @@ function render() {
       el("div", { className: "datehead", title: "Dates are fixed" }, lockIcon(), " ", model.header[model.dateCol]),
       el("div", { className: "cardhead" }, el("div"),
         ...payloadCols().map(i => el("div", { textContent: model.header[i] })), el("div")));
-    const end = el("div", { className: "end", textContent: "Drop here to place after the last date" });
-    dropTarget(end, sem, () => ({ index: rows.length, mark: "above" }));
-    const grid = el("div", { className: "grid" }, head, ...rows.map((row, i) => renderSlot(sem, row, i)), end);
+    const grid = el("div", { className: "grid" }, head, ...rows.map((row, i) => renderSlot(sem, row, i)));
     grid.style.setProperty("--payload", payloadCols().length);
     gui.append(el("section", { className: "semester" }, el("h2", { textContent: NAMES[sem] }), grid, ...warnings));
   }
