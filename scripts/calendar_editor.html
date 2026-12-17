@@ -12,44 +12,65 @@
 <style>
   /* ---------- Base ---------- */
   :root {
-    --text: #222;
-    --muted: #666;
-    --faint: #999;
-    --line: #c9c4b8;
-    --line-soft: #e4e1da;
-    --paper: #f4f2ed;
-    --header: #e9e6df;
-    --accent: #0057d8;
-    --accent-dark: #1d3f73;
-    --accent-soft: #dbe8ff;
-    --accent-faint: #eef3fb;
-    --danger: #8a0010;
-    --danger-soft: #ffd6d6;
-    --praxathon: #6d8a57;
-    --praxathon-soft: #f3f8ee;
+    --bg: #f4f6f9;
+    --surface: #fff;
+    --text: #1e293b;
+    --heading: #0f172a;
+    --muted: #5b6a7f;
+    --faint: #8391a7;
+    --line: #d6dce4;
+    --line-strong: #bfc8d4;
+    --line-soft: #e9edf2;
+    --gutter: #f3f5f8;
+    --header: #e9eef4;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-dark: #1e40af;
+    --accent-soft: #dbeafe;
+    --accent-faint: #eff6ff;
+    --accent-line: #b6cdf6;
+    --ring: rgba(37, 99, 235, .28);
+    --danger: #b91c1c;
+    --danger-line: #f1b0b0;
+    --danger-soft: #fef2f2;
+    --praxathon: #15803d;
+    --praxathon-line: #a9dcbb;
+    --praxathon-soft: #f0fdf4;
+    --radius: 10px;
+    /* Only things you can drag cast a shadow. */
+    --card-shadow: 0 1px 2px rgba(15, 23, 42, .12);
+    --card-lift: 0 3px 8px rgba(15, 23, 42, .14);
   }
   /* All text is 18px except the title and the instructions. */
-  body { font: 18px sans-serif; margin: 0; padding: 16px; color: var(--text); }
-  button, input, output { font: inherit; }
-  button { padding: 3px 12px; border: 1px solid #b8b3a8; border-radius: 5px; background: #fff;
-           color: var(--text); cursor: pointer; }
-  button:hover:not(:disabled) { background: var(--paper); }
-  button:disabled { border-color: #ddd; background: #f5f5f5; color: #aaa; cursor: default; }
+  body { font: 18px sans-serif; margin: 0; padding: 20px 24px; color: var(--text); background: var(--bg); }
+  button, input, output, kbd { font: inherit; }
+  button { padding: 4px 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface);
+           color: var(--text); cursor: pointer; box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+           transition: background-color .12s, border-color .12s, box-shadow .12s, color .12s; }
+  button:hover:not(:disabled) { background: #eef2f6; border-color: #a7b2c1; }
+  button:active:not(:disabled) { box-shadow: none; transform: translateY(1px); }
+  button:disabled { border-color: var(--line); background: #eef1f5; color: #97a3b4; box-shadow: none; cursor: default; }
+  button.primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
   /* Height plus margin is 36px; the layout below is aligned to it. */
-  h1 { font-size: 26px; line-height: 32px; margin: 0 0 4px; }
+  h1 { font-size: 26px; line-height: 32px; margin: 0 0 4px; color: var(--heading); letter-spacing: -.01em; }
   .lock { width: .8em; height: .95em; fill: currentColor; vertical-align: -1px; }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
 
   /* ---------- Layout ----------
      Row 1 holds the toolbars; row 2 the CSV panel (left) and the tables
-     (right), so "Paste calendar CSV here" lines up with "Fall" and the text
-     box with the top of the Fall table. The right column is as wide as the
-     tables (at most 52em), so the right-aligned Undo/Redo bar ends where they
-     do in any font. The left column takes the rest, and the page width cap
+     (right), so "Calendar CSV" lines up with "Fall" and the text box with
+     the top of the Fall table. The right column is as wide as the tables
+     (at most 52em), so the right-aligned Undo/Redo bar ends where they do
+     in any font. The left column takes the rest, and the page width cap
      keeps it no wider than that. */
   main { display: grid; grid-template-columns: minmax(300px, 1fr) fit-content(52em);
-         max-width: calc(104em + 20px); column-gap: 20px; align-items: start; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+         max-width: calc(104em + 24px); column-gap: 24px; align-items: start; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
   .toolbar.files { grid-column: 1; grid-row: 1; }
   .toolbar.history { grid-column: 2; grid-row: 1; justify-content: flex-end; }
   /* The left column stays in view and scrolls on its own if it is too tall. */
@@ -60,49 +81,63 @@
     main { grid-template-columns: minmax(0, 1fr); }
     .toolbar.files, .toolbar.history, #left, #right { grid-column: 1; grid-row: auto; position: static; }
   }
-  .heading, h2 { display: flex; align-items: center; height: 36px; margin: 0 0 8px; font-size: 18px; }
+  .heading, h2 { display: flex; align-items: center; height: 36px; margin: 0 0 8px; font-size: 18px;
+                 color: var(--heading); }
 
   /* ---------- Toolbars ---------- */
-  #fileStatus { color: var(--muted); font-size: 15px; }
-  .history button { font-weight: 600; border-color: #5a7fb5; background: var(--accent-faint); color: var(--accent-dark); }
-  .history button:hover:not(:disabled) { background: var(--accent-soft); }
-  .history button:disabled { border-color: #ddd; background: #f5f5f5; color: #aaa; }
+  #fileStatus { margin-left: 4px; color: var(--muted); font-size: 15px; }
+  .history button { font-weight: 600; border-color: var(--accent-line); background: var(--accent-faint);
+                    color: var(--accent-dark); }
+  .history button:hover:not(:disabled) { border-color: #8fb0ea; background: var(--accent-soft); }
+  .history button:disabled { border-color: var(--line); background: #eef1f5; color: #97a3b4; }
 
   /* ---------- CSV panel ---------- */
-  textarea { box-sizing: border-box; width: 100%; height: 55vh; padding: 6px 8px; font: 18px monospace;
-             white-space: pre; border: 1px solid var(--line); border-radius: 6px; }
-  #error { color: #b00020; font-weight: 600; }
-  #error:not(:empty) { margin-top: 6px; }
-  fieldset { margin: 10px 0 0; padding: 8px 12px 10px; border: 1px solid #ccc; border-radius: 6px; }
-  legend { font-weight: 700; padding: 0 4px; }
-  #options { display: flex; flex-direction: column; gap: 6px; }
-  #instructions { color: #555; font-size: 13px; }
-  #instructions legend { font-size: 18px; color: var(--text); }
-  #instructions ul { margin: 0; padding-left: 18px; }
+  textarea { box-sizing: border-box; width: 100%; height: 55vh; padding: 8px 10px; font: 18px monospace;
+             white-space: pre; resize: vertical; color: var(--text); background: var(--surface);
+             border: 1px solid var(--line); border-radius: var(--radius); }
+  /* #left scrolls, which would clip an outer focus ring, so draw it inside. */
+  textarea:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  #error { color: var(--danger); font-weight: 600; }
+  #error:not(:empty) { margin-top: 8px; }
+
+  /* Options and instructions are white panels titled by their legends. */
+  fieldset { min-width: 0; margin: 14px 0 0; padding: 12px 16px 14px; border: 1px solid var(--line);
+             border-radius: var(--radius); background: var(--surface); }
+  /* Floated, a legend sits inside its panel instead of on the border. */
+  legend { float: left; width: 100%; margin: 0; padding: 0; font-weight: 700; color: var(--heading); }
+  #options { display: flex; flex-direction: column; gap: 8px; }
+  #options label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  #instructions { color: #475569; font-size: 13px; }
+  #instructions legend { font-size: 18px; }
+  #instructions ul { clear: both; margin: 0; padding: 6px 0 0 18px; line-height: 1.55; }
   #instructions li { margin: 3px 0; }
+  kbd { padding: 0 5px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px;
+        background: var(--gutter); color: var(--text); white-space: nowrap; }
 
   /* Two-handled slider: two range inputs stacked on one track, where only
      the thumbs take the pointer. */
   .praxathons { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 4px; }
   .praxathons .slider { display: flex; align-items: center; gap: 10px; }
   .dual { position: relative; width: 220px; height: 22px; }
-  .dual .track, .dual .fill { position: absolute; top: 9px; height: 4px; border-radius: 2px; }
-  .dual .track { left: 0; right: 0; background: #ccc; }
+  .dual .track, .dual .fill { position: absolute; top: 8px; height: 6px; border-radius: 3px; }
+  .dual .track { left: 0; right: 0; background: var(--line); }
   .dual .fill { background: var(--accent); }
   .dual input { position: absolute; inset: 0; width: 100%; height: 22px; margin: 0; background: none;
                 pointer-events: none; -webkit-appearance: none; appearance: none; }
   .dual input:focus-visible { outline: none; }
   .dual input::-webkit-slider-runnable-track { background: none; }
   .dual input::-moz-range-track { background: none; }
-  .dual input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; cursor: pointer;
-    width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid #fff;
-    box-shadow: 0 0 0 1px var(--accent); }
-  .dual input::-moz-range-thumb { pointer-events: auto; cursor: pointer;
-    width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid #fff;
-    box-shadow: 0 0 0 1px var(--accent); }
-  .dual input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px #9cc0ff; }
-  .dual input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px #9cc0ff; }
-  #praxRange { font-variant-numeric: tabular-nums; min-width: 3.5em; }
+  .dual input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; cursor: grab;
+    width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid var(--accent);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .3); transition: box-shadow .12s; }
+  .dual input::-moz-range-thumb { pointer-events: auto; cursor: grab;
+    width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--accent);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .3); transition: box-shadow .12s; }
+  .dual input:hover::-webkit-slider-thumb, .dual input:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px var(--ring); }
+  .dual input:hover::-moz-range-thumb, .dual input:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 4px var(--ring); }
+  #praxRange { font-weight: 600; font-variant-numeric: tabular-nums; }
 
   /* ---------- Semester tables ----------
      Columns: date | handle | one per moving column (at most about 64
@@ -110,57 +145,68 @@
   .semester { margin-bottom: 28px; }
   .grid { display: inline-grid; max-width: 100%; vertical-align: top;
           grid-template-columns: 9.5em 1.4em repeat(var(--payload), minmax(14ch, 64ch)) 2.2em;
-          border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+          background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .slot, .card, .headrow { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
-  .headrow > div { background: var(--header); font-weight: 600; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+  .headrow > div { padding: 6px 8px; background: var(--header); color: #334155; font-weight: 600;
+                   border-bottom: 1px solid var(--line); }
   .headrow .datehead { grid-column: 1; }
   .headrow .cardhead { grid-column: 2 / -1; display: grid; grid-template-columns: subgrid; padding: 0; }
-  .headrow .cardhead > div { padding: 5px 8px; }
-  .empty-state { grid-column: 1 / -1; color: #888; text-align: center; padding: 6px; }
+  .headrow .cardhead > div { padding: 6px 8px; }
+  .empty-state { grid-column: 1 / -1; padding: 28px 8px; color: var(--muted); text-align: center; }
   .slot { user-select: none; border-top: 1px solid var(--line-soft); min-height: 40px; }
   .headrow + .slot { border-top: 0; }
 
   /* Dates: a fixed, read-only gutter. */
   .date { grid-column: 1; align-self: stretch; display: flex; align-items: center; gap: 6px;
-          background: var(--paper); color: #555; padding: 0 8px; border-right: 2px solid var(--line);
+          padding: 0 8px; background: var(--gutter); color: #334155; border-right: 1px solid var(--line);
           white-space: nowrap; font-variant-numeric: tabular-nums; cursor: default; }
-  .date .dow { color: var(--faint); width: 2.2em; }
+  .date .dow { width: 2.2em; color: var(--muted); }
 
   /* Sessions: cards that sit in a date's slot. */
-  .card { grid-column: 2 / -1; margin: 3px 6px; min-height: 26px; border-radius: 5px; }
+  .card { grid-column: 2 / -1; margin: 3px 6px; min-height: 26px; border-radius: 6px;
+          transition: border-color .12s, box-shadow .12s, background-color .12s; }
   .card > * { padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card .handle { color: #8a99ad; text-align: center; padding: 0; cursor: grab; }
-  .card input { width: 100%; box-sizing: border-box; padding: 1px 4px; }
-  .card.movable { background: #fff; border: 1px solid #9fb0c8; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); cursor: grab; }
-  .card.movable:hover { border-color: #5a7fb5; box-shadow: 0 2px 5px rgba(0, 0, 0, .22); }
-  .card.locked { border: 1px solid #ddd; color: #888; cursor: not-allowed;
-                 background: repeating-linear-gradient(135deg, #f3f3f3 0 6px, #ebebeb 6px 12px); }
-  .card.locked .handle { cursor: not-allowed; }
-  .card.empty { border: 1px dashed #d3cfc6; color: #b5b0a5; font-style: italic; }
-  .card.praxathon { border-color: #b9cfa6; background: var(--praxathon-soft); color: var(--praxathon); }
-  .card.selected { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .card .handle { padding: 0; color: var(--faint); text-align: center; cursor: grab; }
+  .card input { box-sizing: border-box; width: 100%; padding: 1px 6px; color: var(--text); background: #fff;
+                border: 1px solid var(--line-strong); border-radius: 5px; }
+  /* The card clips overflow, which would hide an outer focus ring. */
+  .card input:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .card.movable { background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--card-shadow);
+                  cursor: grab; }
+  .card.movable:hover { border-color: #8fb0ea; box-shadow: var(--card-lift); }
+  .card.movable:hover .handle { color: var(--accent); }
+  .card.locked { border: 1px solid var(--line); color: var(--muted); cursor: not-allowed;
+                 background: repeating-linear-gradient(135deg, #f1f4f7 0 6px, #e9edf2 6px 12px); }
+  .card.locked .handle { color: var(--muted); cursor: not-allowed; }
+  .card.empty { border: 1px dashed var(--line-strong); color: var(--faint); font-style: italic; }
+  .card.praxathon { border-color: var(--praxathon-line); background: var(--praxathon-soft); color: var(--praxathon); }
+  .card.selected, .card.selected:hover { background: var(--accent-soft); border-color: var(--accent);
+                                         box-shadow: 0 0 0 1px var(--accent); }
   .card.dragging { opacity: .4; }
   .card .placeholder { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding-right: 4px; }
 
   /* Buttons inside cards: delete (✕) and "move later sessions up" (↑). */
   .card button { justify-self: end; margin-right: 4px; padding: 0 6px; font-style: normal; line-height: 1.4;
-                 border-color: transparent; background: none; color: #888; }
-  .card button.delete:hover { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
-  .card button.pull { margin-left: auto; border-color: #b9c7dd; background: var(--accent-faint); color: var(--accent-dark); }
-  .card button.pull:hover { background: var(--accent-soft); }
+                 border-color: transparent; border-radius: 6px; background: none; box-shadow: none; color: var(--faint); }
+  .card button.delete:hover { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
+  .card button.pull { margin-left: auto; border-color: var(--accent-line); background: var(--accent-faint);
+                      color: var(--accent-dark); }
+  .card button.pull:hover { border-color: #8fb0ea; background: var(--accent-soft); }
 
   /* Sessions past the end of the semester. */
   .slot.overflow .date { background: var(--danger-soft); color: var(--danger); font-style: italic; }
-  .slot.overflow .card { border-color: #c0001a; background: #fff0f0; color: var(--danger); }
-  .slot.overflow .card.selected { background: #f2d4ee; }
+  .slot.overflow .card { border-color: #e38b8b; background: #fff6f6; color: var(--danger); }
+  .slot.overflow .card.selected { background: #f8dcef; }
 
   /* Drop markers. */
   .slot.above .card { box-shadow: 0 -3px 0 var(--accent); }
   .slot.below .card { box-shadow: 0 3px 0 var(--accent); }
-  .slot.into .card { border: 2px solid var(--accent); background: #e6efff; }
+  .slot.into .card { border-style: solid; border-color: var(--accent); background: var(--accent-faint);
+                     box-shadow: 0 0 0 1px var(--accent); }
 
-  .warning { margin: 6px 0 0; padding: 6px 10px; border: 1px solid var(--danger); border-radius: 4px;
-             background: var(--danger-soft); color: var(--danger); }
+  .warning { margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--danger-line);
+             border-left: 4px solid var(--danger); border-radius: 8px; background: var(--danger-soft);
+             color: var(--danger); }
 </style>
 </head>
 <body>
@@ -168,7 +214,7 @@
 <main>
   <div class="toolbar files">
     <button id="open" title="Open a calendar CSV file">📂 Open</button>
-    <button id="save" title="Choose where to save the CSV (Chrome/Edge), or download it">💾 Save</button>
+    <button id="save" class="primary" title="Choose where to save the CSV (Chrome/Edge), or download it">💾 Save</button>
     <button id="copy" title="Copy the CSV text to the clipboard">Copy CSV</button>
     <span id="fileStatus" role="status"></span>
     <input type="file" id="fileInput" accept=".csv,text/csv" hidden>
@@ -209,9 +255,9 @@ Either way, a session dropped on an empty slot just moves there and leaves its o
     <fieldset id="instructions">
       <legend>Instructions</legend>
       <ul>
-        <li>Ctrl/⌘-click or Shift-click to select several sessions in one semester, then drag any of them to move them together.</li>
-        <li>Delete or Backspace deletes the selected sessions; Esc clears the selection.</li>
-        <li>Ctrl/⌘+Z undoes; Ctrl/⌘+Shift+Z or Ctrl/⌘+Y redoes.</li>
+        <li><kbd>Ctrl/⌘</kbd>-click or <kbd>Shift</kbd>-click to select several sessions in one semester, then drag any of them to move them together.</li>
+        <li><kbd>Delete</kbd> or <kbd>Backspace</kbd> deletes the selected sessions; <kbd>Esc</kbd> clears the selection.</li>
+        <li><kbd>Ctrl/⌘+Z</kbd> undoes; <kbd>Ctrl/⌘+Shift+Z</kbd> or <kbd>Ctrl/⌘+Y</kbd> redoes.</li>
         <li>Praxathon sessions are dynamically placed at the end of the spring semester after regular sessions have been exhausted.</li>
       </ul>
     </fieldset>
