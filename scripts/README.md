@@ -199,7 +199,7 @@ uv run 2_generate_sessions.py 2026-2027
 ```
 
 - Dates with no session are skipped, so they don't appear on the site.
-- `.md` files already in `output/<years>/` are deleted first, so files for dates that no longer have a session don't linger.
+- `output/<years>/` is deleted and recreated first, so it holds only this run's files, and files for dates that no longer have a session don't linger.
 - It warns about, and skips, any session with no date and any session whose template is missing from `sessions/`.
 
 ## Step 5: Publish to the site

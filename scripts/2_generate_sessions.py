@@ -18,7 +18,7 @@ Rules:
       semester) are skipped with a warning.
     * A row whose session file is missing from ``sessions/`` is skipped with
       a warning.
-    * Each output folder is emptied of ``.md`` files before copying, so
+    * The year's output folder is deleted and recreated before copying, so
       files from a previous run with different dates don't linger.
 
 Usage (from the ``scripts/`` directory)::
@@ -94,22 +94,23 @@ def parse_years(value: str) -> str:
 def copy_sessions(calendar: Path, out_dir: Path) -> int:
     """Copy one calendar's session files into a folder, named by date.
 
-    Existing ``.md`` files in ``out_dir`` are removed first. Rows with a
+    ``out_dir`` is deleted and recreated first, so it holds only this
+    run's files. Rows with a
     blank session are skipped. Rows with a blank date (past the end of a
     semester) or whose session file doesn't exist are skipped with a warning
     on stderr.
 
     Args:
         calendar: Path to a CSV with ``date`` and ``session`` columns.
-        out_dir: Folder to write ``<date>.md`` files into. Created if it
-            doesn't exist.
+        out_dir: Folder to write ``<date>.md`` files into. Any existing
+            folder and its contents are deleted.
 
     Returns:
         The number of files copied.
     """
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.glob("*.md"):
-        old.unlink()
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
 
     copied = 0
     # utf-8-sig also reads files that start with a byte-order mark.
