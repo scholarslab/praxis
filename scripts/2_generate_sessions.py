@@ -89,8 +89,9 @@ def copy_sessions(calendar: Path, out_dir: Path) -> int:
     """Copy one calendar's session files into a folder, named by date.
 
     Existing ``.md`` files in ``out_dir`` are removed first. Rows with a
-    blank session are skipped, and rows whose session file doesn't exist
-    are skipped with a warning on stderr.
+    blank session are skipped. Rows with a blank date (past the end of a
+    semester) or whose session file doesn't exist are skipped with a warning
+    on stderr.
 
     Args:
         calendar: Path to a CSV with ``date`` and ``session`` columns.
@@ -109,6 +110,12 @@ def copy_sessions(calendar: Path, out_dir: Path) -> int:
         for row in csv.DictReader(f):
             day, session = row["date"], row["session"]
             if not session:
+                continue
+            if not day:
+                print(
+                    f"Warning: {calendar.name}: {session} has no date, skipped",
+                    file=sys.stderr,
+                )
                 continue
             source = SESSIONS_DIR / session
             if not source.is_file():
