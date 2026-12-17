@@ -2,137 +2,189 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Praxis Calendar CSV Editor</title>
+<!--
+  Editor for the calendar CSVs written by 1_generate_calendar.py. Open this
+  file directly in a browser; it needs no server and loads nothing from the
+  network. See README.md in this folder for the whole workflow.
+-->
 <style>
-  /* Everything is 18px except the title and the instructions. */
-  body { font: 18px sans-serif; margin: 0; padding: 16px; color: #222; }
-  /* Height plus margin stays 36px, so the sections below don't move. */
+  /* ---------- Base ---------- */
+  :root {
+    --text: #222;
+    --muted: #666;
+    --faint: #999;
+    --line: #c9c4b8;
+    --line-soft: #e4e1da;
+    --paper: #f4f2ed;
+    --header: #e9e6df;
+    --accent: #0057d8;
+    --accent-dark: #1d3f73;
+    --accent-soft: #dbe8ff;
+    --accent-faint: #eef3fb;
+    --danger: #8a0010;
+    --danger-soft: #ffd6d6;
+    --praxathon: #6d8a57;
+    --praxathon-soft: #f3f8ee;
+  }
+  /* All text is 18px except the title and the instructions. */
+  body { font: 18px sans-serif; margin: 0; padding: 16px; color: var(--text); }
   button, input, output { font: inherit; }
+  button { padding: 3px 12px; border: 1px solid #b8b3a8; border-radius: 5px; background: #fff;
+           color: var(--text); cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--paper); }
+  button:disabled { border-color: #ddd; background: #f5f5f5; color: #aaa; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Height plus margin is 36px; the layout below is aligned to it. */
   h1 { font-size: 26px; line-height: 32px; margin: 0 0 4px; }
-  /* The Undo/Redo bar sits above the tables, so the CSV heading lines up with
-     "Fall" and the text box with the top of the Fall table. */
-  /* The right column is as wide as the tables (at most 52em, about 940px),
-     so the right-aligned Undo/Redo bar ends where the tables do in any font.
-     The left column takes the rest, and capping the page width keeps it no
-     wider than the right column's maximum. */
-  main { display: grid; grid-template-columns: minmax(300px, 1fr) fit-content(52em); max-width: calc(104em + 20px); column-gap: 20px; align-items: start; }
-  main > .files { grid-column: 1; grid-row: 1; gap: 8px; }
-  main > .history { grid-column: 2; grid-row: 1; }
-  #fileStatus { color: #555; font-size: 15px; }
+  .lock { width: .8em; height: .95em; fill: currentColor; vertical-align: -1px; }
+
+  /* ---------- Layout ----------
+     Row 1 holds the toolbars; row 2 the CSV panel (left) and the tables
+     (right), so "Paste calendar CSV here" lines up with "Fall" and the text
+     box with the top of the Fall table. The right column is as wide as the
+     tables (at most 52em), so the right-aligned Undo/Redo bar ends where they
+     do in any font. The left column takes the rest, and the page width cap
+     keeps it no wider than that. */
+  main { display: grid; grid-template-columns: minmax(300px, 1fr) fit-content(52em);
+         max-width: calc(104em + 20px); column-gap: 20px; align-items: start; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .toolbar.files { grid-column: 1; grid-row: 1; }
+  .toolbar.history { grid-column: 2; grid-row: 1; justify-content: flex-end; }
   /* The left column stays in view and scrolls on its own if it is too tall. */
-  #left { grid-column: 1; grid-row: 2; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; }
+  #left { grid-column: 1; grid-row: 2; position: sticky; top: 8px;
+          max-height: calc(100vh - 16px); overflow-y: auto; }
   #right { grid-column: 2; grid-row: 2; min-width: 0; }
   @media (max-width: 760px) {
     main { grid-template-columns: minmax(0, 1fr); }
-    main > .files, main > .history, #left, #right { grid-column: 1; grid-row: auto; position: static; }
+    .toolbar.files, .toolbar.history, #left, #right { grid-column: 1; grid-row: auto; position: static; }
   }
-  .heading, h2 { height: 36px; margin: 0 0 8px; }
-  textarea { box-sizing: border-box; width: 100%; height: 55vh; font: 18px monospace; white-space: pre; }
-  /* Two range inputs stacked on one track; only their thumbs take the pointer. */
+  .heading, h2 { display: flex; align-items: center; height: 36px; margin: 0 0 8px; font-size: 18px; }
+
+  /* ---------- Toolbars ---------- */
+  #fileStatus { color: var(--muted); font-size: 15px; }
+  .history button { font-weight: 600; border-color: #5a7fb5; background: var(--accent-faint); color: var(--accent-dark); }
+  .history button:hover:not(:disabled) { background: var(--accent-soft); }
+  .history button:disabled { border-color: #ddd; background: #f5f5f5; color: #aaa; }
+
+  /* ---------- CSV panel ---------- */
+  textarea { box-sizing: border-box; width: 100%; height: 55vh; padding: 6px 8px; font: 18px monospace;
+             white-space: pre; border: 1px solid var(--line); border-radius: 6px; }
+  #error { color: #b00020; font-weight: 600; }
+  #error:not(:empty) { margin-top: 6px; }
+  fieldset { margin: 10px 0 0; padding: 8px 12px 10px; border: 1px solid #ccc; border-radius: 6px; }
+  legend { font-weight: 700; padding: 0 4px; }
+  #options { display: flex; flex-direction: column; gap: 6px; }
+  #instructions { color: #555; font-size: 13px; }
+  #instructions legend { font-size: 18px; color: var(--text); }
+  #instructions ul { margin: 0; padding-left: 18px; }
+  #instructions li { margin: 3px 0; }
+
+  /* Two-handled slider: two range inputs stacked on one track, where only
+     the thumbs take the pointer. */
   .praxathons { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 4px; }
   .praxathons .slider { display: flex; align-items: center; gap: 10px; }
   .dual { position: relative; width: 220px; height: 22px; }
   .dual .track, .dual .fill { position: absolute; top: 9px; height: 4px; border-radius: 2px; }
   .dual .track { left: 0; right: 0; background: #ccc; }
-  .dual .fill { background: #0057d8; }
+  .dual .fill { background: var(--accent); }
   .dual input { position: absolute; inset: 0; width: 100%; height: 22px; margin: 0; background: none;
                 pointer-events: none; -webkit-appearance: none; appearance: none; }
+  .dual input:focus-visible { outline: none; }
   .dual input::-webkit-slider-runnable-track { background: none; }
   .dual input::-moz-range-track { background: none; }
   .dual input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; cursor: pointer;
-    width: 16px; height: 16px; border-radius: 50%; background: #0057d8; border: 2px solid #fff; box-shadow: 0 0 0 1px #0057d8; }
+    width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid #fff;
+    box-shadow: 0 0 0 1px var(--accent); }
   .dual input::-moz-range-thumb { pointer-events: auto; cursor: pointer;
-    width: 12px; height: 12px; border-radius: 50%; background: #0057d8; border: 2px solid #fff; box-shadow: 0 0 0 1px #0057d8; }
+    width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid #fff;
+    box-shadow: 0 0 0 1px var(--accent); }
   .dual input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px #9cc0ff; }
+  .dual input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px #9cc0ff; }
   #praxRange { font-variant-numeric: tabular-nums; min-width: 3.5em; }
-  #options, #instructions { margin: 10px 0 0; padding: 8px 12px 10px; border: 1px solid #ccc; border-radius: 6px;
-             display: flex; flex-direction: column; gap: 6px; }
-  #options legend, #instructions legend { font-weight: 700; padding: 0 4px; }
-  #instructions { display: block; color: #555; font-size: 13px; }
-  #instructions legend { font-size: 18px; color: #222; }
-  #instructions ul { margin: 0; padding-left: 18px; }
-  #instructions li { margin: 3px 0; }
-  .history { justify-content: flex-end; }
-  .history button { font: inherit; font-weight: 600; padding: 4px 12px; border: 1px solid #5a7fb5; border-radius: 5px;
-                    background: #eef3fb; color: #1d3f73; cursor: pointer; }
-  .history button:hover:not(:disabled) { background: #dbe8ff; }
-  .history button:disabled { border-color: #ccc; background: #f5f5f5; color: #aaa; cursor: default; }
-  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 8px; }
-  #error { color: #b00020; font-weight: 600; }
+
+  /* ---------- Semester tables ----------
+     Columns: date | handle | one per moving column (at most about 64
+     characters each) | button. Rows and cards use subgrid to share them. */
   .semester { margin-bottom: 28px; }
-  h2 { font-size: 18px; display: flex; align-items: center; }
-  .semester .warning { margin: 6px 0 0; }
-  /* Columns: date | handle | one per moving column | delete */
-  /* Each moving column grows to at most about 64 characters. */
   .grid { display: inline-grid; max-width: 100%; vertical-align: top;
           grid-template-columns: 9.5em 1.4em repeat(var(--payload), minmax(14ch, 64ch)) 2.2em;
-          border: 1px solid #c9c4b8; border-radius: 6px; overflow: hidden; }
+          border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   .slot, .card, .headrow { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
-  .headrow > div { background: #e9e6df; font-weight: 600; padding: 5px 8px; border-bottom: 1px solid #c9c4b8; }
+  .headrow > div { background: var(--header); font-weight: 600; padding: 5px 8px; border-bottom: 1px solid var(--line); }
   .headrow .datehead { grid-column: 1; }
   .headrow .cardhead { grid-column: 2 / -1; display: grid; grid-template-columns: subgrid; padding: 0; }
   .headrow .cardhead > div { padding: 5px 8px; }
-  .slot { user-select: none; border-top: 1px solid #e4e1da; min-height: 40px; }
-  .slot:first-of-type { border-top: 0; }
+  .empty-state { grid-column: 1 / -1; color: #888; text-align: center; padding: 6px; }
+  .slot { user-select: none; border-top: 1px solid var(--line-soft); min-height: 40px; }
+  .headrow + .slot { border-top: 0; }
 
   /* Dates: a fixed, read-only gutter. */
   .date { grid-column: 1; align-self: stretch; display: flex; align-items: center; gap: 6px;
-          background: #f4f2ed; color: #555; padding: 0 8px; border-right: 2px solid #c9c4b8;
+          background: var(--paper); color: #555; padding: 0 8px; border-right: 2px solid var(--line);
           white-space: nowrap; font-variant-numeric: tabular-nums; cursor: default; }
-  .date .dow { color: #999; width: 2.2em; }
+  .date .dow { color: var(--faint); width: 2.2em; }
 
   /* Sessions: cards that sit in a date's slot. */
   .card { grid-column: 2 / -1; margin: 3px 6px; min-height: 26px; border-radius: 5px; }
   .card > * { padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card.movable { background: #fff; border: 1px solid #9fb0c8; box-shadow: 0 1px 2px rgba(0,0,0,.18); cursor: grab; }
-  .card.movable:hover { border-color: #5a7fb5; box-shadow: 0 2px 5px rgba(0,0,0,.22); }
   .card .handle { color: #8a99ad; text-align: center; padding: 0; cursor: grab; }
+  .card input { width: 100%; box-sizing: border-box; padding: 1px 4px; }
+  .card.movable { background: #fff; border: 1px solid #9fb0c8; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); cursor: grab; }
+  .card.movable:hover { border-color: #5a7fb5; box-shadow: 0 2px 5px rgba(0, 0, 0, .22); }
   .card.locked { border: 1px solid #ddd; color: #888; cursor: not-allowed;
                  background: repeating-linear-gradient(135deg, #f3f3f3 0 6px, #ebebeb 6px 12px); }
   .card.locked .handle { cursor: not-allowed; }
   .card.empty { border: 1px dashed #d3cfc6; color: #b5b0a5; font-style: italic; }
-  .card.empty > .placeholder { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding-right: 4px; }
-  .card.praxathon { border-color: #b9cfa6; background: #f3f8ee; color: #6d8a57; }
-  .card.empty .placeholder button { margin-left: auto; font-style: normal; }
-  .card.selected { background: #dbe8ff; border-color: #0057d8; box-shadow: 0 0 0 1px #0057d8; }
+  .card.praxathon { border-color: #b9cfa6; background: var(--praxathon-soft); color: var(--praxathon); }
+  .card.selected { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .card.dragging { opacity: .4; }
-  .card button { padding: 0 5px; margin: 0 4px 0 0; justify-self: end; }
-  .card input { width: 100%; box-sizing: border-box; font: inherit; padding: 1px 4px; }
+  .card .placeholder { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding-right: 4px; }
+
+  /* Buttons inside cards: delete (✕) and "move later sessions up" (↑). */
+  .card button { justify-self: end; margin-right: 4px; padding: 0 6px; font-style: normal; line-height: 1.4;
+                 border-color: transparent; background: none; color: #888; }
+  .card button.delete:hover { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+  .card button.pull { margin-left: auto; border-color: #b9c7dd; background: var(--accent-faint); color: var(--accent-dark); }
+  .card button.pull:hover { background: var(--accent-soft); }
 
   /* Sessions past the end of the semester. */
-  .slot.overflow .date { background: #ffd6d6; color: #8a0010; font-style: italic; }
-  .slot.overflow .card { border-color: #c0001a; background: #fff0f0; color: #8a0010; }
+  .slot.overflow .date { background: var(--danger-soft); color: var(--danger); font-style: italic; }
+  .slot.overflow .card { border-color: #c0001a; background: #fff0f0; color: var(--danger); }
   .slot.overflow .card.selected { background: #f2d4ee; }
 
   /* Drop markers. */
-  .slot.above .card { box-shadow: 0 -3px 0 #0057d8; }
-  .slot.below .card { box-shadow: 0 3px 0 #0057d8; }
-  .slot.into .card { border: 2px solid #0057d8; background: #e6efff; }
-  .empty-state { grid-column: 1 / -1; color: #888; text-align: center; padding: 6px; }
-  .lock { width: .8em; height: .95em; fill: currentColor; vertical-align: -1px; }
-  .warning { background: #ffd6d6; color: #8a0010; border: 1px solid #8a0010; padding: 6px 10px; margin-bottom: 6px; }
+  .slot.above .card { box-shadow: 0 -3px 0 var(--accent); }
+  .slot.below .card { box-shadow: 0 3px 0 var(--accent); }
+  .slot.into .card { border: 2px solid var(--accent); background: #e6efff; }
+
+  .warning { margin: 6px 0 0; padding: 6px 10px; border: 1px solid var(--danger); border-radius: 4px;
+             background: var(--danger-soft); color: var(--danger); }
 </style>
 </head>
 <body>
 <h1>Praxis Calendar CSV Editor</h1>
 <main>
-  <div class="bar files">
+  <div class="toolbar files">
     <button id="open" title="Open a calendar CSV file">📂 Open</button>
     <button id="save" title="Choose where to save the CSV (Chrome/Edge), or download it">💾 Save</button>
     <button id="copy" title="Copy the CSV text to the clipboard">Copy CSV</button>
     <span id="fileStatus" role="status"></span>
     <input type="file" id="fileInput" accept=".csv,text/csv" hidden>
   </div>
-  <div class="bar history">
+  <div class="toolbar history">
     <button id="undo" disabled title="Undo (Ctrl/⌘+Z)">↶ Undo</button>
     <button id="redo" disabled title="Redo (Ctrl/⌘+Shift+Z or Ctrl/⌘+Y)">↷ Redo</button>
   </div>
+
   <section id="left">
-    <div class="bar heading">
+    <div class="heading">
       <label for="csv"><b>Paste calendar CSV here</b></label>
     </div>
     <textarea id="csv" spellcheck="false" placeholder="date,session&#10;2026-08-25,G-F00.md"></textarea>
-    <div id="error"></div>
+    <div id="error" role="alert"></div>
+
     <fieldset id="options">
       <legend>Options</legend>
       <label><input type="checkbox" id="editNames"> Edit session names</label>
@@ -143,47 +195,68 @@ Either way, a session dropped on an empty slot just moves there and leaves its o
         <input type="checkbox" id="leaveBlanks"> Leave blank slots on move</label>
       <div class="praxathons">
         <div class="slider">
-        <div class="dual">
-          <div class="track"></div><div class="fill" id="praxFill"></div>
-          <input type="range" id="minPraxathons" min="0" max="20" step="1" value="7" aria-label="Minimum praxathon sessions">
-          <input type="range" id="maxPraxathons" min="0" max="20" step="1" value="10" aria-label="Maximum praxathon sessions">
-        </div>
-        <output id="praxRange" for="minPraxathons maxPraxathons"></output>
+          <div class="dual">
+            <div class="track"></div>
+            <div class="fill" id="praxFill"></div>
+            <input type="range" id="minPraxathons" min="0" max="20" step="1" value="7" aria-label="Minimum praxathon sessions">
+            <input type="range" id="maxPraxathons" min="0" max="20" step="1" value="10" aria-label="Maximum praxathon sessions">
+          </div>
+          <output id="praxRange" for="minPraxathons maxPraxathons"></output>
         </div>
         <span>Praxathon sessions</span>
       </div>
     </fieldset>
+
     <fieldset id="instructions">
       <legend>Instructions</legend>
       <ul>
-        <li><svg class="lock" viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y="6" width="10" height="7.5" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> Dates are fixed. Drag the session cards between dates; sessions in the way are pushed to later dates.</li>
+        <li><span class="lock-icon"></span> Dates are fixed. Drag the session cards between dates; sessions in the way are pushed to later dates.</li>
         <li>The slots the cards left are closed up, unless "Leave blank slots on move" is ticked or the cards were dropped on an empty slot.</li>
         <li>Click a card to select it. Ctrl/⌘-click adds or removes; Shift-click selects a range (one semester at a time).</li>
         <li>Drop on the top or bottom half of a card to place before or after it, or on an empty slot to fill it.</li>
         <li>✕ deletes a session; the Delete key removes all selected sessions.</li>
         <li>On an empty date, "↑ Move later sessions up" pulls the rest of that semester's sessions up one date.</li>
+        <li>X-praxathon.md fills the empty dates after spring's last session, up to the slider's maximum.</li>
         <li>Ctrl/⌘+Z undoes; Ctrl/⌘+Shift+Z or Ctrl/⌘+Y redoes.</li>
         <li>📂 Open loads a CSV file. 💾 Save asks where to save the CSV in Chrome and Edge, starting beside the opened file; other browsers download it.</li>
       </ul>
     </fieldset>
   </section>
+
   <section id="right">
     <div id="gui"></div>
   </section>
 </main>
+
 <script>
 "use strict";
+
+/* ====================================================================
+   Model
+
+   The CSV is held as { header, dateCol, sessionCol, semesters: { F, S } },
+   where each semester is an array of rows (arrays of cell strings) in
+   date order. Dates never move: every edit moves the rest of a row, its
+   "payload", between rows. A row with no date holds a session pushed past
+   the end of its semester.
+   ==================================================================== */
+
 const $ = id => document.getElementById(id);
 const csvBox = $("csv");
-const NAMES = { F: "Fall", S: "Spring" };
 
-let model = null;          // {header, dateCol, sessionCol, semesters: {F: [row], S: [row]}}
-let selection = new Set(); // row indexes within selSem
-let selSem = null;
-let anchor = null;         // start of a shift-click range
+const SEMESTER_NAMES = { F: "Fall", S: "Spring" };
+/* X-praxathon.md keeps its label in the CSV but behaves like an empty slot:
+   sessions can be dropped onto it, and fillPraxathons() places it. */
+const PRAXATHON = "X-praxathon.md";
+
+let model = null;
+let selection = new Set();  // row indexes within selectedSem
+let selectedSem = null;
+let anchor = null;          // where a Shift-click range starts
 let dragging = false;
-let history = [];          // earlier CSV texts, for Undo
-let future = [];           // undone CSV texts, for Redo
+let undoStack = [];         // earlier CSV texts
+let redoStack = [];         // undone CSV texts
+let typedFrom = "";         // the CSV text when the text box was focused
 
 /* ---------- CSV ---------- */
 
@@ -209,13 +282,14 @@ function parseCSV(text) {
   return rows.filter(r => r.length > 1 || r[0].trim() !== "");
 }
 
-const quote = v => /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+const quote = value => /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 
-/* Fall is July through December, spring is January through June. */
+/* Fall is July through December; spring is January through June. */
 function semesterOf(date) {
-  const m = date.match(/^\d{4}-(\d\d)-\d\d$/) || date.match(/^(\d\d?)\/\d\d?\/\d\d(?:\d\d)?$/);
-  if (!m || m[1] < 1 || m[1] > 12) throw new Error(`Unrecognized date "${date}".`);
-  return Number(m[1]) >= 7 ? "F" : "S";
+  const match = date.match(/^\d{4}-(\d\d)-\d\d$/);
+  const month = match && Number(match[1]);
+  if (!month || month > 12) throw new Error(`Date "${date}" is not in YYYY-MM-DD form.`);
+  return month >= 7 ? "F" : "S";
 }
 
 function parseModel(text) {
@@ -228,9 +302,8 @@ function parseModel(text) {
   for (const line of lines) {
     if (line.length > header.length) throw new Error(`Too many values in line "${line.join(",")}".`);
     const cells = header.map((_, i) => line[i] || "");
-    const date = cells[dateCol];
-    // A blank date is an overflow row: it belongs to the semester above it.
-    if (date) sem = semesterOf(date);
+    // A row without a date belongs to the semester above it.
+    if (cells[dateCol]) sem = semesterOf(cells[dateCol]);
     if (!sem) throw new Error("The first row needs a date.");
     if (sem === "F" && semesters.S.length) throw new Error("Fall rows must all come before spring rows.");
     semesters[sem].push(cells);
@@ -240,57 +313,59 @@ function parseModel(text) {
 
 function toCSV() {
   const rows = [model.header, ...model.semesters.F, ...model.semesters.S];
-  return rows.map(r => r.map(quote).join(",")).join("\n") + "\n";
+  return rows.map(row => row.map(quote).join(",")).join("\n") + "\n";
 }
 
-/* ---------- Model operations ----------
-   Dates never move. Everything else in a row (the "payload") does. */
+/* ---------- Rows ---------- */
 
-const session = row => row[model.sessionCol];
-/* X-praxathon.md keeps its label in the CSV but behaves like an empty slot:
-   sessions can be dropped onto it, and it is refilled by fillPraxathons(). */
-const PRAXATHON = "X-praxathon.md";
-const isPraxathon = row => session(row) === PRAXATHON;
+const sessionOf = row => row[model.sessionCol];
+const isPraxathon = row => sessionOf(row) === PRAXATHON;
 const isEmpty = row => model.header.every((_, i) =>
   i === model.dateCol || row[i] === "" || (i === model.sessionCol && row[i] === PRAXATHON));
-const isLocked = row => !$("moveX").checked && /^X-/i.test(session(row)) && !isEmpty(row);
+const isLocked = row => !$("moveX").checked && /^X-/i.test(sessionOf(row)) && !isEmpty(row);
 const isMovable = row => !isEmpty(row) && !isLocked(row);
-
+const payloadCols = () => model.header.map((_, i) => i).filter(i => i !== model.dateCol);
 const blankRow = () => model.header.map(() => "");
-/* Copies every column but the date, plus the "moving" tag moveRows() adds
-   after the last column. */
+
+/* Copy every column but the date, including the tag moveRows() adds after
+   the last column. */
 function setPayload(row, source) {
   for (let i = 0; i < Math.max(row.length, source.length); i++)
     if (i !== model.dateCol) row[i] = source[i];
 }
 
-/* A row without a date only exists to hold a session, so drop empty ones. */
+/* Rows without a date only exist to hold a session, so drop empty ones. */
 function trimOverflow(rows) {
   for (let i = rows.length - 1; i >= 0; i--)
     if (!rows[i][model.dateCol] && isEmpty(rows[i])) rows.splice(i, 1);
 }
 
-/* Move the selected payloads so they start at row `target`, pushing whatever
-   is there downward until gaps absorb it. Returns the new selection. */
+/* ---------- Edits ---------- */
+
+/* Move the sessions in rows `picked` so the first lands on row `target`,
+   pushing whatever is in the way down until an empty slot absorbs it; past
+   the end of the semester, rows without dates are added. Locked rows are
+   skipped. Returns the rows the moved sessions end up in. */
 function moveRows(sem, picked, target) {
   const rows = model.semesters[sem];
   const indexes = [...picked].sort((a, b) => a - b);
   const first = indexes[0], last = indexes[indexes.length - 1];
-  // Dropping a block right above or below itself (dropping it into an empty
-  // slot just below is an ordinary move). With blank slots kept, this opens
-  // one empty slot where the block started and moves the block and the
-  // sessions after it down by one. Otherwise it changes nothing.
-  // Dropped into an empty slot (or a praxathon one), rather than between sessions.
+  const leaveBlanks = $("leaveBlanks").checked;
+  // Dropped onto an empty (or praxathon) slot, rather than between cards.
   const intoEmpty = target < rows.length && isEmpty(rows[target]);
-  const intoEmptyBelow = intoEmpty && target === last + 1;
-  if (last - first === indexes.length - 1 && target >= first && target <= last + 1 && !intoEmptyBelow) {
-    if (!$("leaveBlanks").checked) return picked;
+
+  // A block dropped right above or below itself (other than into an empty
+  // slot just below it) stays put, unless blank slots are kept: then one
+  // empty slot opens where it starts and it moves down by one.
+  const contiguous = last - first === indexes.length - 1;
+  if (contiguous && target >= first && target <= last + 1 && !(intoEmpty && target === last + 1)) {
+    if (!leaveBlanks) return picked;
     target = first + 1;
   }
 
   // Tag the moving sessions so they can be found again afterwards.
-  const TAG = model.header.length;
-  indexes.forEach(i => { rows[i][TAG] = true; });
+  const tag = model.header.length;
+  indexes.forEach(i => { rows[i][tag] = true; });
   const queue = indexes.map(i => [...rows[i]]);
   indexes.forEach(i => setPayload(rows[i], blankRow()));
   for (let i = target; queue.length; i++) {
@@ -299,22 +374,23 @@ function moveRows(sem, picked, target) {
     if (!isEmpty(rows[i])) queue.push([...rows[i]]);
     setPayload(rows[i], queue.shift());
   }
-  // Unless blanks are kept, close each slot the sessions left, bottom first.
-  // A move into an empty slot always leaves the old slot empty instead.
-  if (!$("leaveBlanks").checked && !intoEmpty)
+
+  // Close each slot the sessions left, bottom first, unless blank slots are
+  // kept or the sessions were dropped into an empty slot.
+  if (!leaveBlanks && !intoEmpty)
     for (const i of [...indexes].reverse()) if (isEmpty(rows[i])) pullUp(sem, i);
   trimOverflow(rows);
 
   const landed = new Set();
   rows.forEach((row, i) => {
-    if (row[TAG]) landed.add(i);
+    if (row[tag]) landed.add(i);
     row.length = model.header.length;
   });
   return landed;
 }
 
-/* Fill the empty row at `index` by moving every later session in the
-   semester up one place. Locked rows stay where they are. */
+/* Fill the row at `index` by moving every later session in the semester up
+   one place. Locked rows stay where they are. */
 function pullUp(sem, index) {
   const rows = model.semesters[sem];
   const places = [];
@@ -324,42 +400,11 @@ function pullUp(sem, index) {
   trimOverflow(rows);
 }
 
-const hasLaterSessions = (sem, index) =>
-  model.semesters[sem].slice(index + 1).some(isMovable);
+const hasLaterSessions = (sem, index) => model.semesters[sem].slice(index + 1).some(isMovable);
 
-/* ---------- Actions ---------- */
-
-function updateHistoryButtons() {
-  $("undo").disabled = !history.length;
-  $("redo").disabled = !future.length;
-}
-
-/* Record `text` as the state before a new change. A new change ends Redo. */
-function remember(text) {
-  if (history[history.length - 1] !== text) history.push(text);
-  future = [];
-  updateHistoryButtons();
-}
-
-function undo() {
-  if (!history.length) return;
-  future.push(csvBox.value);
-  csvBox.value = history.pop();
-  updateHistoryButtons();
-  load();
-}
-
-function redo() {
-  if (!future.length) return;
-  history.push(csvBox.value);
-  csvBox.value = future.pop();
-  updateHistoryButtons();
-  load();
-}
-
-/* Clear every praxathon, then fill the dated empty slots at the end of the
-   spring semester, after its last session, with X-praxathon.md, in date
-   order and up to the maximum set by the slider. Later slots stay empty. */
+/* Clear every praxathon, then put X-praxathon.md on the dated empty slots
+   after spring's last session, in date order, up to the slider's maximum.
+   Later slots stay empty. */
 function fillPraxathons() {
   for (const rows of Object.values(model.semesters))
     rows.forEach(row => { if (isPraxathon(row)) row[model.sessionCol] = ""; });
@@ -370,17 +415,9 @@ function fillPraxathons() {
   for (let i = start; i < end; i++) spring[i][model.sessionCol] = PRAXATHON;
 }
 
-function commit() {
-  fillPraxathons();
-  const next = toCSV();
-  if (next !== csvBox.value) { remember(csvBox.value); csvBox.value = next; }
-}
-
-function clearSelection() { selection = new Set(); selSem = anchor = null; }
-
 function deleteSelected() {
   if (!model || !selection.size) return;
-  const rows = model.semesters[selSem];
+  const rows = model.semesters[selectedSem];
   selection.forEach(i => setPayload(rows[i], blankRow()));
   trimOverflow(rows);
   clearSelection();
@@ -388,10 +425,69 @@ function deleteSelected() {
   render();
 }
 
+/* ---------- Undo and redo ----------
+   Each step stores the whole CSV text from before a change. */
+
+function updateHistoryButtons() {
+  $("undo").disabled = !undoStack.length;
+  $("redo").disabled = !redoStack.length;
+}
+
+/* Record `text` as the state before a new change; a new change ends Redo. */
+function remember(text) {
+  if (undoStack[undoStack.length - 1] !== text) undoStack.push(text);
+  redoStack = [];
+  updateHistoryButtons();
+}
+
+function undo() {
+  if (!undoStack.length) return;
+  redoStack.push(csvBox.value);
+  csvBox.value = undoStack.pop();
+  updateHistoryButtons();
+  load();
+}
+
+function redo() {
+  if (!redoStack.length) return;
+  undoStack.push(csvBox.value);
+  csvBox.value = redoStack.pop();
+  updateHistoryButtons();
+  load();
+}
+
+/* Finish an edit made in the tables: place praxathons, then write the CSV
+   text, recording the old text for Undo. */
+function commit() {
+  fillPraxathons();
+  const next = toCSV();
+  if (next !== csvBox.value) { remember(csvBox.value); csvBox.value = next; }
+}
+
+/* Rebuild the tables from the text box, leaving the text itself alone. */
+function load() {
+  clearSelection();
+  try {
+    model = parseModel(csvBox.value);
+    $("error").textContent = "";
+  } catch (err) {
+    model = null;
+    $("error").textContent = err.message;
+  }
+  render();
+}
+
+/* ---------- Selection ---------- */
+
+function clearSelection() {
+  selection = new Set();
+  selectedSem = anchor = null;
+}
+
 function select(sem, index, event) {
   const rows = model.semesters[sem];
   const toggle = event.ctrlKey || event.metaKey;
-  if (sem !== selSem) { clearSelection(); selSem = sem; }
+  if (sem !== selectedSem) { clearSelection(); selectedSem = sem; }
   if (event.shiftKey && anchor !== null) {
     if (!toggle) selection.clear();
     for (let i = Math.min(anchor, index); i <= Math.max(anchor, index); i++)
@@ -408,36 +504,46 @@ function select(sem, index, event) {
 function paintSelection() {
   document.querySelectorAll(".slot").forEach(slot =>
     slot.querySelector(".card").classList.toggle("selected",
-      slot.dataset.sem === selSem && selection.has(Number(slot.dataset.index))));
+      slot.dataset.sem === selectedSem && selection.has(Number(slot.dataset.index))));
 }
 
-/* ---------- Rendering ---------- */
+/* ====================================================================
+   Rendering
+   ==================================================================== */
 
-const LOCK_SVG = '<svg class="lock" viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y="6" width="10" height="7.5" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+const LOCK_SVG = '<svg class="lock" viewBox="0 0 12 14" aria-hidden="true">'
+  + '<rect x="1" y="6" width="10" height="7.5" rx="1.5"/>'
+  + '<path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
 const lockIcon = () => document.createRange().createContextualFragment(LOCK_SVG);
 
-const el = (tag, props = {}, ...children) => {
+function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
-};
+}
 
-const clearMarks = () =>
+function weekday(date) {
+  const match = date.match(/^(\d{4})-(\d\d)-(\d\d)$/);
+  return match ? new Date(match[1], match[2] - 1, match[3]).toLocaleDateString("en-US", { weekday: "short" }) : "";
+}
+
+const clearDropMarks = () =>
   document.querySelectorAll(".above, .below, .into").forEach(n => n.classList.remove("above", "below", "into"));
 
-/* Make `node` accept a drop from semester `sem`. */
+/* Let `node` take drops from semester `sem`; targetFor(event) gives the row
+   to move to and which drop marker to show. */
 function dropTarget(node, sem, targetFor) {
   node.addEventListener("dragover", e => {
-    if (!dragging || sem !== selSem) return;
+    if (!dragging || sem !== selectedSem) return;
     e.preventDefault();
-    clearMarks();
+    clearDropMarks();
     node.classList.add(targetFor(e).mark);
   });
   node.addEventListener("dragleave", e => {
     if (!node.contains(e.relatedTarget)) node.classList.remove("above", "below", "into");
   });
   node.addEventListener("drop", e => {
-    if (!dragging || sem !== selSem) return;
+    if (!dragging || sem !== selectedSem) return;
     e.preventDefault();
     dragging = false;
     selection = moveRows(sem, selection, targetFor(e).index);
@@ -447,86 +553,90 @@ function dropTarget(node, sem, targetFor) {
   });
 }
 
-function weekday(date) {
-  const m = date.match(/^(\d{4})-(\d\d)-(\d\d)$/);
-  return m ? new Date(m[1], m[2] - 1, m[3]).toLocaleDateString("en-US", { weekday: "short" }) : "";
+function pullButton(sem, index, label) {
+  const button = el("button", { className: "pull", textContent: label,
+    title: "Move later sessions in this semester up one date", ariaLabel: "Move later sessions up" });
+  button.addEventListener("click", e => {
+    e.stopPropagation();
+    clearSelection();
+    pullUp(sem, index);
+    commit();
+    render();
+  });
+  return button;
 }
 
-const payloadCols = () => model.header.map((_, i) => i).filter(i => i !== model.dateCol);
+function deleteButton(sem, index) {
+  const button = el("button", { className: "delete", textContent: "✕",
+    title: "Delete this session", ariaLabel: "Delete session" });
+  button.addEventListener("click", e => {
+    e.stopPropagation();
+    selectedSem = sem;
+    selection = new Set([index]);
+    deleteSelected();
+  });
+  return button;
+}
+
+/* A text field for a session name (when "Edit session names" is ticked).
+   Typing updates the CSV as you go; leaving the field redraws the tables. */
+function nameInput(sem, row, col) {
+  const input = el("input", { value: row[col], placeholder: isEmpty(row) ? "empty" : "",
+    ariaLabel: `Session for ${row[model.dateCol] || "no date"}` });
+  let before;
+  input.addEventListener("focus", () => { before = csvBox.value; });
+  input.addEventListener("input", () => {
+    row[col] = input.value;
+    remember(before);
+    csvBox.value = toCSV();
+  });
+  input.addEventListener("change", () => {
+    trimOverflow(model.semesters[sem]);
+    fillPraxathons();
+    csvBox.value = toCSV();
+    clearSelection();
+    // Wait for focus to settle so Tab and clicks aren't lost mid-event.
+    setTimeout(render);
+  });
+  return input;
+}
 
 function renderCard(sem, row, index) {
-  const movable = isMovable(row), locked = isLocked(row), editing = $("editNames").checked;
-  const card = el("div", { className: "card" });
-  const empty = isEmpty(row);
-  // An empty slot is just a placeholder, unless names are being edited.
-  const pullButton = label => {
-    const button = el("button", { textContent: label, title: "Move later sessions in this semester up one date",
-      ariaLabel: "Move later sessions up" });
-    button.addEventListener("click", e => {
-      e.stopPropagation();
-      clearSelection();
-      pullUp(sem, index);
-      commit();
-      render();
-    });
-    return button;
-  };
+  const empty = isEmpty(row), locked = isLocked(row), movable = isMovable(row);
+  const editing = $("editNames").checked;
   const canPull = empty && hasLaterSessions(sem, index);
+  const card = el("div", { className: "card" });
+
+  // An empty slot is a placeholder, unless names are being edited.
   if (empty && !editing) {
     card.classList.add("empty");
-    if (isPraxathon(row)) card.classList.add("praxathon");
+    card.classList.toggle("praxathon", isPraxathon(row));
     card.append(el("span", { className: "placeholder" }, isPraxathon(row) ? PRAXATHON : "empty",
-      ...(canPull ? [pullButton("↑ Move later sessions up")] : [])));
+      ...(canPull ? [pullButton(sem, index, "↑ Move later sessions up")] : [])));
     return card;
   }
+
   card.classList.add(empty ? "empty" : movable ? "movable" : "locked");
   const handle = el("span", { className: "handle", textContent: empty || locked ? "" : "⠿",
     title: locked ? 'Locked: tick "Move/delete X sessions" to move it' : "Drag to move" });
   if (locked) handle.append(lockIcon());
   card.append(handle);
   for (const col of payloadCols()) {
-    if (col === model.sessionCol && editing && !locked) {
-      const input = el("input", { value: row[col], placeholder: empty ? "empty" : "", ariaLabel: `Session for ${row[model.dateCol] || "no date"}` });
-      let before;
-      input.addEventListener("focus", () => { before = csvBox.value; });
-      input.addEventListener("input", () => {
-        row[col] = input.value;
-        remember(before);
-        csvBox.value = toCSV();
-      });
-      input.addEventListener("change", () => {
-        trimOverflow(model.semesters[sem]);
-        fillPraxathons();
-        csvBox.value = toCSV();
-        clearSelection();
-        // Wait for focus to settle so Tab and clicks are not lost mid-event.
-        setTimeout(render);
-      });
-      card.append(el("span", {}, input));
-    } else card.append(el("span", { textContent: row[col], title: row[col] }));
+    if (col === model.sessionCol && editing && !locked) card.append(el("span", {}, nameInput(sem, row, col)));
+    else card.append(el("span", { textContent: row[col], title: row[col] }));
   }
-  if (movable) {
-    const remove = el("button", { textContent: "✕", title: "Delete this session", ariaLabel: "Delete session" });
-    remove.addEventListener("click", e => {
-      e.stopPropagation();
-      selSem = sem;
-      selection = new Set([index]);
-      deleteSelected();
-    });
-    card.append(remove);
-  } else if (canPull) card.append(pullButton("↑"));
-  else card.append(el("span"));
+  card.append(movable ? deleteButton(sem, index) : canPull ? pullButton(sem, index, "↑") : el("span"));
+  if (!movable) return card;
 
-  // While editing names, drag by the handle so the text field still works.
-  (editing ? handle : card).draggable = movable;
+  // While names are being edited, drag by the handle so the text field works.
+  (editing ? handle : card).draggable = true;
   card.addEventListener("click", e => {
-    if (movable && !["INPUT", "BUTTON"].includes(e.target.tagName)) select(sem, index, e);
+    if (!["INPUT", "BUTTON"].includes(e.target.tagName)) select(sem, index, e);
   });
   card.addEventListener("dragstart", e => {
-    if (!movable) return e.preventDefault();
-    if (sem !== selSem || !selection.has(index)) {
+    if (sem !== selectedSem || !selection.has(index)) {
       clearSelection();
-      selSem = sem;
+      selectedSem = sem;
       selection.add(index);
       anchor = index;
       paintSelection();
@@ -534,11 +644,11 @@ function renderCard(sem, row, index) {
     dragging = true;
     document.querySelectorAll(".card.selected").forEach(c => c.classList.add("dragging"));
     e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", ""); // Firefox needs data to start a drag
+    e.dataTransfer.setData("text/plain", "");  // Firefox needs data to start a drag
   });
   card.addEventListener("dragend", () => {
     dragging = false;
-    clearMarks();
+    clearDropMarks();
     document.querySelectorAll(".dragging").forEach(c => c.classList.remove("dragging"));
   });
   return card;
@@ -563,66 +673,53 @@ function renderSlot(sem, row, index) {
   return slot;
 }
 
+function headRow(dateName, payloadNames, title) {
+  return el("div", { className: "headrow" },
+    el("div", { className: "datehead", title }, lockIcon(), " ", dateName),
+    el("div", { className: "cardhead" }, el("div"), ...payloadNames.map(name => el("div", { textContent: name })), el("div")));
+}
+
+function semesterSection(heading, payloadCount, ...children) {
+  const grid = el("div", { className: "grid" }, ...children);
+  grid.style.setProperty("--payload", payloadCount);
+  return el("section", { className: "semester" }, el("h2", { textContent: heading }), grid);
+}
+
+function warning(text) {
+  return el("div", { className: "warning", role: "alert", textContent: `⚠ ${text}` });
+}
+
 function render() {
   const gui = $("gui");
   gui.replaceChildren();
   if (!model) {
-    // An empty table of the same width keeps the layout the same before any CSV is pasted.
-    const grid = el("div", { className: "grid" },
-      el("div", { className: "headrow" },
-        el("div", { className: "datehead" }, lockIcon(), " date"),
-        el("div", { className: "cardhead" }, el("div"), el("div", { textContent: "session" }), el("div"))),
-      el("div", { className: "empty-state", textContent: "Paste a calendar CSV on the left to start editing." }));
-    grid.style.setProperty("--payload", 1);
-    gui.append(el("section", { className: "semester" }, el("h2", { textContent: "Calendar" }), grid));
+    // An empty table, as wide as the real ones, keeps the layout steady.
+    gui.append(semesterSection("Calendar", 1, headRow("date", ["session"]),
+      el("div", { className: "empty-state", textContent: "Open or paste a calendar CSV to start editing." })));
     return;
   }
   for (const sem of ["F", "S"]) {
     const rows = model.semesters[sem];
     if (!rows.length) continue;
-    const past = rows.filter(r => !r[model.dateCol] && !isEmpty(r)).length;
-    const warnings = [];
-    if (past) warnings.push(el("div", { className: "warning", role: "alert",
-      textContent: `⚠ ${NAMES[sem]}: ${past} session(s) are past the end of the semester and have no date.` }));
-    const minimum = Number($("minPraxathons").value);
-    const praxathons = rows.filter(isPraxathon).length;
-    if (sem === "S" && praxathons < minimum) warnings.push(el("div", { className: "warning", role: "alert",
-      textContent: `⚠ Spring: only ${praxathons} ${PRAXATHON} session(s); the minimum is ${minimum}.` }));
-    const head = el("div", { className: "headrow" },
-      el("div", { className: "datehead", title: "Dates are fixed" }, lockIcon(), " ", model.header[model.dateCol]),
-      el("div", { className: "cardhead" }, el("div"),
-        ...payloadCols().map(i => el("div", { textContent: model.header[i] })), el("div")));
-    const grid = el("div", { className: "grid" }, head, ...rows.map((row, i) => renderSlot(sem, row, i)));
-    grid.style.setProperty("--payload", payloadCols().length);
-    gui.append(el("section", { className: "semester" }, el("h2", { textContent: NAMES[sem] }), grid, ...warnings));
+    const section = semesterSection(SEMESTER_NAMES[sem], payloadCols().length,
+      headRow(model.header[model.dateCol], payloadCols().map(i => model.header[i]), "Dates are fixed"),
+      ...rows.map((row, i) => renderSlot(sem, row, i)));
+    // Warnings go below the table so they never shift it.
+    const past = rows.filter(row => !row[model.dateCol] && !isEmpty(row)).length;
+    if (past) section.append(warning(
+      `${SEMESTER_NAMES[sem]}: ${past} session(s) are past the end of the semester and have no date.`));
+    const minimum = Number($("minPraxathons").value), praxathons = rows.filter(isPraxathon).length;
+    if (sem === "S" && praxathons < minimum) section.append(warning(
+      `Spring: only ${praxathons} ${PRAXATHON} session(s); the minimum is ${minimum}.`));
+    gui.append(section);
   }
   paintSelection();
 }
 
-/* Rebuild the GUI from the text field, leaving the text itself alone. */
-function load() {
-  clearSelection();
-  try {
-    model = parseModel(csvBox.value);
-    $("error").textContent = "";
-  } catch (err) {
-    model = null;
-    $("error").textContent = err.message;
-  }
-  render();
-}
-
-// Typing in the text box is one undo step, recorded when the box loses focus.
-let typedFrom = csvBox.value;
-csvBox.addEventListener("focus", () => { typedFrom = csvBox.value; });
-csvBox.addEventListener("input", load);
-csvBox.addEventListener("change", () => { remember(typedFrom); typedFrom = csvBox.value; });
-$("editNames").addEventListener("change", render);
-$("moveX").addEventListener("change", () => { clearSelection(); render(); });
 /* Keep minimum ≤ maximum, and update the label and the highlighted range. */
 function updatePraxathonRange(moved) {
   const lo = $("minPraxathons"), hi = $("maxPraxathons");
-  if (Number(lo.value) > Number(hi.value)) (moved === lo ? hi : lo).value = moved.value;
+  if (moved && Number(lo.value) > Number(hi.value)) (moved === lo ? hi : lo).value = moved.value;
   const top = Number(lo.max), a = lo.value / top, b = hi.value / top;
   // Thumb centres run from 8px to (width - 8px).
   $("praxFill").style.left = `calc(8px + (100% - 16px) * ${a})`;
@@ -631,45 +728,40 @@ function updatePraxathonRange(moved) {
   lo.style.zIndex = Number(lo.value) === top ? 2 : "";
   $("praxRange").value = `${lo.value}–${hi.value}`;
 }
-for (const id of ["minPraxathons", "maxPraxathons"])
-  $(id).addEventListener("input", e => {
-    updatePraxathonRange(e.target);
-    // A new maximum changes how many empty slots get X-praxathon.md.
-    if (model) commit();
-    render();
-  });
-updatePraxathonRange();
-$("undo").addEventListener("click", undo);
-$("redo").addEventListener("click", redo);
-/* ---------- Files ----------
-   Chrome and Edge open and save through file dialogs, and Save suggests the
-   opened file's name and folder. Other browsers open through a file input
-   and save by downloading. */
+
+/* ====================================================================
+   Files
+
+   Chrome and Edge open and save through file dialogs; Save suggests the
+   opened file's name and starts in its folder. Other browsers open through
+   a file input and save by downloading.
+   ==================================================================== */
 
 const CSV_TYPES = [{ description: "CSV file", accept: { "text/csv": [".csv"] } }];
-/* Dialogs that share an id reopen in the folder last used with that id, even
-   after a restart. Save dialogs start beside the current file, if there is one. */
+/* Dialogs that share an id reopen in the folder last used with it, even
+   after the browser restarts. */
 const PICKER_ID = "praxis-calendar";
-const openOptions = () => ({ id: PICKER_ID, types: CSV_TYPES });
-const saveOptions = () => ({ id: PICKER_ID, types: CSV_TYPES, suggestedName: suggestedName(),
-  ...(fileHandle ? { startIn: fileHandle } : {}) });
+
 let fileHandle = null;  // the opened or saved file, where the browser allows it
 let fileName = "";
-// Text boxes turn \r\n into \n, so saving restores the opened file's line
-// endings; CRLF otherwise, as Python's csv module (1_generate_calendar.py) writes.
+/* Text boxes turn \r\n into \n, so saving restores the opened file's line
+   endings; otherwise CRLF, as Python's csv module (1_generate_calendar.py)
+   writes. */
 let lineEnding = "\r\n";
 const fileText = () => csvBox.value.replace(/\r?\n/g, lineEnding);
 
-function status(text) {
+function setStatus(text) {
   $("fileStatus").textContent = text;
 }
 
-/* calendar_YYYY-YYYY.csv from the first date, if there is one. */
+/* The opened file's name, or calendar_YYYY-YYYY.csv from the first date. */
 function suggestedName() {
   if (fileName) return fileName;
-  const first = model && model.semesters.F.concat(model.semesters.S).find(r => r[model.dateCol]);
-  const year = first && Number(first[model.dateCol].slice(0, 4)) - (semesterOf(first[model.dateCol]) === "S" ? 1 : 0);
-  return year ? `calendar_${year}-${year + 1}.csv` : "calendar.csv";
+  const first = model && [...model.semesters.F, ...model.semesters.S].find(row => row[model.dateCol]);
+  if (!first) return "calendar.csv";
+  const date = first[model.dateCol];
+  const year = Number(date.slice(0, 4)) - (semesterOf(date) === "S" ? 1 : 0);
+  return `calendar_${year}-${year + 1}.csv`;
 }
 
 function openText(text, name, handle) {
@@ -679,7 +771,7 @@ function openText(text, name, handle) {
   fileName = name;
   lineEnding = /\r\n/.test(text) || !/\n/.test(text) ? "\r\n" : "\n";
   load();
-  status(`Opened ${name}`);
+  setStatus(`Opened ${name}`);
 }
 
 async function writeTo(handle) {
@@ -688,7 +780,7 @@ async function writeTo(handle) {
   await writable.close();
   fileHandle = handle;
   fileName = handle.name;
-  status(`Saved ${handle.name} at ${new Date().toLocaleTimeString()}`);
+  setStatus(`Saved ${handle.name} at ${new Date().toLocaleTimeString()}`);
 }
 
 function download() {
@@ -696,35 +788,38 @@ function download() {
     href: URL.createObjectURL(new Blob([fileText()], { type: "text/csv" })) });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  status(`Downloaded ${link.download}`);
+  setStatus(`Downloaded ${link.download}`);
 }
 
-/* Run a file action; cancelling a dialog is not an error. */
+/* Run a file action, reporting errors; cancelling a dialog isn't one. */
 async function fileAction(action) {
   try {
     await action();
   } catch (err) {
-    if (err.name !== "AbortError") status(`⚠ ${err.message}`);
+    if (err.name !== "AbortError") setStatus(`⚠ ${err.message}`);
   }
 }
 
-$("open").addEventListener("click", () => fileAction(async () => {
+async function openFile() {
   if (!window.showOpenFilePicker) return $("fileInput").click();
-  const [handle] = await showOpenFilePicker(openOptions());
+  const [handle] = await showOpenFilePicker({ id: PICKER_ID, types: CSV_TYPES });
   const file = await handle.getFile();
   openText(await file.text(), file.name, handle);
-}));
-$("fileInput").addEventListener("change", () => fileAction(async () => {
+}
+
+async function openFromInput() {
   const file = $("fileInput").files[0];
   $("fileInput").value = "";
   if (file) openText(await file.text(), file.name, null);
-}));
-$("save").addEventListener("click", () => fileAction(async () => {
-  if (!window.showSaveFilePicker) return download();
-  await writeTo(await showSaveFilePicker(saveOptions()));
-}));
+}
 
-$("copy").addEventListener("click", async () => {
+async function saveFile() {
+  if (!window.showSaveFilePicker) return download();
+  await writeTo(await showSaveFilePicker({ id: PICKER_ID, types: CSV_TYPES, suggestedName: suggestedName(),
+    ...(fileHandle ? { startIn: fileHandle } : {}) }));
+}
+
+async function copyCSV() {
   try {
     await navigator.clipboard.writeText(csvBox.value);
   } catch {
@@ -733,16 +828,49 @@ $("copy").addEventListener("click", async () => {
   }
   $("copy").textContent = "Copied";
   setTimeout(() => { $("copy").textContent = "Copy CSV"; }, 1500);
-});
+}
+
+/* ====================================================================
+   Events
+   ==================================================================== */
+
+// Typing in the text box is one undo step, recorded when the box loses focus.
+csvBox.addEventListener("focus", () => { typedFrom = csvBox.value; });
+csvBox.addEventListener("input", load);
+csvBox.addEventListener("change", () => { remember(typedFrom); typedFrom = csvBox.value; });
+
+$("open").addEventListener("click", () => fileAction(openFile));
+$("fileInput").addEventListener("change", () => fileAction(openFromInput));
+$("save").addEventListener("click", () => fileAction(saveFile));
+$("copy").addEventListener("click", copyCSV);
+$("undo").addEventListener("click", undo);
+$("redo").addEventListener("click", redo);
+
+$("editNames").addEventListener("change", render);
+$("moveX").addEventListener("change", () => { clearSelection(); render(); });
+for (const id of ["minPraxathons", "maxPraxathons"])
+  $(id).addEventListener("input", e => {
+    updatePraxathonRange(e.target);
+    // A new maximum changes how many empty slots get X-praxathon.md.
+    if (model) commit();
+    render();
+  });
+
+const isTextField = node => node.tagName === "TEXTAREA" ||
+  (node.tagName === "INPUT" && !["checkbox", "range"].includes(node.type));
+
 document.addEventListener("keydown", e => {
-  // Text fields keep their own undo; everywhere else it undoes table changes.
-  if (["INPUT", "TEXTAREA"].includes(e.target.tagName) && e.target.type !== "checkbox") return;
+  // Text fields keep their own undo and Delete; elsewhere they act on the tables.
+  if (isTextField(e.target)) return;
   const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
-  if (mod && key === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
-  if (mod && key === "y") { e.preventDefault(); redo(); return; }
-  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelected(); }
-  if (e.key === "Escape") { clearSelection(); paintSelection(); }
+  if (mod && key === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (mod && key === "y") { e.preventDefault(); redo(); }
+  else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelected(); }
+  else if (e.key === "Escape") { clearSelection(); paintSelection(); }
 });
+
+document.querySelectorAll(".lock-icon").forEach(span => span.replaceWith(lockIcon()));
+updatePraxathonRange();
 load();
 </script>
 </body>

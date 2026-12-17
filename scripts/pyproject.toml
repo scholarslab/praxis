@@ -1,6 +1,7 @@
 [project]
 name = "praxis-calendar-scripts"
 version = "0.1.0"
+description = "Scripts that build the Praxis Program's yearly session calendar"
 requires-python = ">=3.12"
 dependencies = [
     "holidays>=0.110",

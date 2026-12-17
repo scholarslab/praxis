@@ -2,14 +2,20 @@
 """Copy session files into a dated output folder for one calendar.
 
 Picks the latest ``calendar_<years>.csv`` in this directory (as written by
-``generate_calendar.py``), or the one for the academic year given on the
-command line, creates ``output/<years>/`` and copies each row's session
-file from ``sessions/`` into it, renamed to the row's date.
-For example, the row ``2026-08-25,G-F00.md`` in ``calendar_2026-2027.csv``
-produces ``output/2026-2027/2026-08-25.md``, a copy of ``sessions/G-F00.md``.
+``1_generate_calendar.py`` and adjusted in ``calendar_editor.html``), or the
+one for the academic year given on the command line, creates
+``output/<years>/`` and copies each row's session file from ``sessions/``
+into it, renamed to the row's date. For example, the row
+``2026-08-25,G-F00.md`` in ``calendar_2026-2027.csv`` produces
+``output/2026-2027/2026-08-25.md``, a copy of ``sessions/G-F00.md``.
+
+This is step 4 of 5 in README.md. Afterwards, replace
+``../_sessions/<years>/`` with the output folder.
 
 Rules:
     * Rows with a blank session column (dates with no session) are skipped.
+    * Rows with a blank date (sessions the editor pushed past the end of a
+      semester) are skipped with a warning.
     * A row whose session file is missing from ``sessions/`` is skipped with
       a warning.
     * Each output folder is emptied of ``.md`` files before copying, so
@@ -17,9 +23,9 @@ Rules:
 
 Usage (from the ``scripts/`` directory)::
 
-    uv run generate_sessions.py            # latest calendar
-    uv run generate_sessions.py 2026       # same as 2026-2027
-    uv run generate_sessions.py 2026-2027
+    uv run 2_generate_sessions.py            # latest calendar
+    uv run 2_generate_sessions.py 2026       # same as 2026-2027
+    uv run 2_generate_sessions.py 2026-2027
 """
 
 import argparse
@@ -106,7 +112,8 @@ def copy_sessions(calendar: Path, out_dir: Path) -> int:
         old.unlink()
 
     copied = 0
-    with calendar.open(newline="") as f:
+    # utf-8-sig also reads files that start with a byte-order mark.
+    with calendar.open(newline="", encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
             day, session = row["date"], row["session"]
             if not session:
@@ -168,7 +175,9 @@ def main() -> None:
     path = calendars[years]
     out_dir = OUTPUT_DIR / years
     count = copy_sessions(path, out_dir)
-    print(f"Copied {count} sessions from {path.name} to {out_dir}")
+    noun = "session" if count == 1 else "sessions"
+    print(f"Copied {count} {noun} from {path.name} to {out_dir}")
+
 
 if __name__ == "__main__":
     main()

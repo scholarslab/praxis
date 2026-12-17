@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """Generate a year's class calendar mapping dates to session files.
 
-Reads ``calendar_config.json`` and the session files in ``sessions/``, then writes
-``calendar_<year>-<year+1>.csv``, a CSV file with a ``date,session`` header
-and one row per class date, in date order. Each row gives the date
+Reads ``calendar_config.json`` and the session files in ``sessions/``, then
+writes ``calendar_<year>-<year+1>.csv``, a CSV file with a ``date,session``
+header and one row per class date, in date order. Each row gives the date
 (formatted ``"YYYY-MM-DD"``) and the name of the session markdown file taught
-on that date.
+on that date. If that file already exists, the script asks before
+overwriting it, since it may hold changes made in the editor.
+
+This is step 2 of 5 in README.md, after filling out the config. Next,
+adjust the calendar in ``calendar_editor.html`` and run
+``2_generate_sessions.py``.
 
 Scheduling rules:
     * The class has two tracks, general (files starting with ``G``) and tech
       (files starting with ``T``). Each track meets at most once per week, on
       the weekday given in the config (for example ``"fall-tech": "Tue 10:30"``
-      means tech meets on Tuesdays in the fall). Times are used to determine
-      order of sessions if the two sessions fall on the same day.
+      means tech meets on Tuesdays in the fall). Only the weekday is used
+      for scheduling; the time is informational.
     * The year has two semesters, fall (``F``) and spring (``S``). Fall dates
       use the config ``year``; spring dates use the following year.
     * Session files are named ``<track>-<semester><NN>...md``, e.g.
@@ -45,14 +50,14 @@ Scheduling rules:
     * Holidays come from the config ``holidays`` list of identifiers, which
       are holiday names as used by the ``holidays`` library for the US with
       Virginia state holidays (e.g. ``"Labor Day"``). Each holiday's actual
-      date is used, not a shifted "observed" weekday. Observed/additional
-      days off must be accounted as a break. A meeting day that lands on a
+      date is used, not a shifted "observed" weekday. Observed or
+      additional days off must be listed as breaks. A meeting day that lands on a
       holiday is handled like a break day, but gets ``X-holiday.md``. A
       date that is both a holiday and a break day gets ``X-holiday.md``.
 
 Usage (from the ``scripts/`` directory, using uv)::
 
-    uv run generate_calendar.py
+    uv run 1_generate_calendar.py
 
 uv creates the virtual environment and installs the dependencies listed in
 ``pyproject.toml`` on first run.
@@ -339,6 +344,24 @@ def schedule_semester(
     return calendar
 
 
+def confirm_overwrite(path: Path) -> bool:
+    """Ask whether to replace an existing file.
+
+    Args:
+        path: The file that would be overwritten.
+
+    Returns:
+        True only if the user answers yes. Any other answer, end of input
+        (such as when input is not a terminal) or Ctrl+C counts as no.
+    """
+    try:
+        answer = input(f"{path.name} already exists. Overwrite it? [y/N] ")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+    return answer.strip().lower() in ("y", "yes")
+
+
 def main() -> None:
     """Build the full-year calendar and write it to a CSV file.
 
@@ -347,9 +370,16 @@ def main() -> None:
     writes the combined calendar, sorted by date, to
     ``SCRIPT_DIR/calendar_<year>-<year+1>.csv`` with ``date`` and
     ``session`` columns. Dates are written as ``"YYYY-MM-DD"`` strings.
+
+    If the CSV already exists, asks first and exits without writing
+    anything unless the user agrees.
     """
-    config = json.loads(CONFIG_PATH.read_text())
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     year = int(config["year"])
+
+    out_path = SCRIPT_DIR / f"calendar_{year}-{year + 1}.csv"
+    if out_path.exists() and not confirm_overwrite(out_path):
+        sys.exit(f"Cancelled; {out_path.name} was not changed.")
 
     # Holidays are added last so they win on dates that are also breaks.
     closures = {day: BREAK_FILE for day in break_days(config)}
@@ -368,13 +398,12 @@ def main() -> None:
             file=sys.stderr,
         )
 
-    out_path = SCRIPT_DIR / f"calendar_{year}-{year + 1}.csv"
-    with out_path.open("w", newline="") as f:
+    with out_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["date", "session"])
         for day, session in sorted(calendar.items()):
             writer.writerow([day.isoformat(), session])
-    print(f"Wrote {len(calendar)} sessions to {out_path}")
+    print(f"Wrote {len(calendar)} dates to {out_path}")
 
 
 if __name__ == "__main__":
