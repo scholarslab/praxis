@@ -688,7 +688,7 @@ function render() {
   gui.replaceChildren();
   if (!model) {
     // An empty table, as wide as the real ones, keeps the layout steady.
-    gui.append(semesterSection("Calendar", 1, headRow("date", ["session"]),
+    gui.append(semesterSection("Sessions", 1, headRow("date", ["session"]),
       el("div", { className: "empty-state", textContent: "Open or paste a calendar CSV to start editing." })));
     return;
   }
