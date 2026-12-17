@@ -16,13 +16,15 @@
      The left column takes the rest, and capping the page width keeps it no
      wider than the right column's maximum. */
   main { display: grid; grid-template-columns: minmax(300px, 1fr) fit-content(52em); max-width: calc(104em + 20px); column-gap: 20px; align-items: start; }
-  main > .history { grid-column: 2; }
+  main > .files { grid-column: 1; grid-row: 1; gap: 8px; }
+  main > .history { grid-column: 2; grid-row: 1; }
+  #fileStatus { color: #555; font-size: 15px; }
   /* The left column stays in view and scrolls on its own if it is too tall. */
   #left { grid-column: 1; grid-row: 2; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; }
   #right { grid-column: 2; grid-row: 2; min-width: 0; }
   @media (max-width: 760px) {
     main { grid-template-columns: minmax(0, 1fr); }
-    main > .history, #left, #right { grid-column: 1; grid-row: auto; position: static; }
+    main > .files, main > .history, #left, #right { grid-column: 1; grid-row: auto; position: static; }
   }
   .heading, h2 { height: 36px; margin: 0 0 8px; }
   textarea { box-sizing: border-box; width: 100%; height: 55vh; font: 18px monospace; white-space: pre; }
@@ -115,6 +117,13 @@
 <body>
 <h1>Praxis Calendar CSV Editor</h1>
 <main>
+  <div class="bar files">
+    <button id="open" title="Open a calendar CSV file">📂 Open</button>
+    <button id="save" title="Choose where to save the CSV (Chrome/Edge), or download it">💾 Save</button>
+    <button id="copy" title="Copy the CSV text to the clipboard">Copy CSV</button>
+    <span id="fileStatus" role="status"></span>
+    <input type="file" id="fileInput" accept=".csv,text/csv" hidden>
+  </div>
   <div class="bar history">
     <button id="undo" disabled title="Undo (Ctrl/⌘+Z)">↶ Undo</button>
     <button id="redo" disabled title="Redo (Ctrl/⌘+Shift+Z or Ctrl/⌘+Y)">↷ Redo</button>
@@ -122,7 +131,6 @@
   <section id="left">
     <div class="bar heading">
       <label for="csv"><b>Paste calendar CSV here</b></label>
-      <button id="copy">Copy CSV</button>
     </div>
     <textarea id="csv" spellcheck="false" placeholder="date,session&#10;2026-08-25,G-F00.md"></textarea>
     <div id="error"></div>
@@ -155,6 +163,7 @@ Unchecked: the sessions after the slot it left move up to close it, so the semes
         <li>✕ deletes a session; the Delete key removes all selected sessions.</li>
         <li>On an empty date, "↑ Move later sessions up" pulls the rest of that semester's sessions up one date.</li>
         <li>Ctrl/⌘+Z undoes; Ctrl/⌘+Shift+Z or Ctrl/⌘+Y redoes.</li>
+        <li>📂 Open loads a CSV file. 💾 Save asks where to save the CSV in Chrome and Edge, starting beside the opened file; other browsers download it.</li>
       </ul>
     </fieldset>
   </section>
@@ -627,6 +636,89 @@ for (const id of ["minPraxathons", "maxPraxathons"])
 updatePraxathonRange();
 $("undo").addEventListener("click", undo);
 $("redo").addEventListener("click", redo);
+/* ---------- Files ----------
+   Chrome and Edge open and save through file dialogs, and Save suggests the
+   opened file's name and folder. Other browsers open through a file input
+   and save by downloading. */
+
+const CSV_TYPES = [{ description: "CSV file", accept: { "text/csv": [".csv"] } }];
+/* Dialogs that share an id reopen in the folder last used with that id, even
+   after a restart. Save dialogs start beside the current file, if there is one. */
+const PICKER_ID = "praxis-calendar";
+const openOptions = () => ({ id: PICKER_ID, types: CSV_TYPES });
+const saveOptions = () => ({ id: PICKER_ID, types: CSV_TYPES, suggestedName: suggestedName(),
+  ...(fileHandle ? { startIn: fileHandle } : {}) });
+let fileHandle = null;  // the opened or saved file, where the browser allows it
+let fileName = "";
+// Text boxes turn \r\n into \n, so saving restores the opened file's line
+// endings; CRLF otherwise, as Python's csv module (1_generate_calendar.py) writes.
+let lineEnding = "\r\n";
+const fileText = () => csvBox.value.replace(/\r?\n/g, lineEnding);
+
+function status(text) {
+  $("fileStatus").textContent = text;
+}
+
+/* calendar_YYYY-YYYY.csv from the first date, if there is one. */
+function suggestedName() {
+  if (fileName) return fileName;
+  const first = model && model.semesters.F.concat(model.semesters.S).find(r => r[model.dateCol]);
+  const year = first && Number(first[model.dateCol].slice(0, 4)) - (semesterOf(first[model.dateCol]) === "S" ? 1 : 0);
+  return year ? `calendar_${year}-${year + 1}.csv` : "calendar.csv";
+}
+
+function openText(text, name, handle) {
+  if (text !== csvBox.value) remember(csvBox.value);
+  csvBox.value = typedFrom = text;
+  fileHandle = handle;
+  fileName = name;
+  lineEnding = /\r\n/.test(text) || !/\n/.test(text) ? "\r\n" : "\n";
+  load();
+  status(`Opened ${name}`);
+}
+
+async function writeTo(handle) {
+  const writable = await handle.createWritable();
+  await writable.write(fileText());
+  await writable.close();
+  fileHandle = handle;
+  fileName = handle.name;
+  status(`Saved ${handle.name} at ${new Date().toLocaleTimeString()}`);
+}
+
+function download() {
+  const link = el("a", { download: suggestedName(),
+    href: URL.createObjectURL(new Blob([fileText()], { type: "text/csv" })) });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  status(`Downloaded ${link.download}`);
+}
+
+/* Run a file action; cancelling a dialog is not an error. */
+async function fileAction(action) {
+  try {
+    await action();
+  } catch (err) {
+    if (err.name !== "AbortError") status(`⚠ ${err.message}`);
+  }
+}
+
+$("open").addEventListener("click", () => fileAction(async () => {
+  if (!window.showOpenFilePicker) return $("fileInput").click();
+  const [handle] = await showOpenFilePicker(openOptions());
+  const file = await handle.getFile();
+  openText(await file.text(), file.name, handle);
+}));
+$("fileInput").addEventListener("change", () => fileAction(async () => {
+  const file = $("fileInput").files[0];
+  $("fileInput").value = "";
+  if (file) openText(await file.text(), file.name, null);
+}));
+$("save").addEventListener("click", () => fileAction(async () => {
+  if (!window.showSaveFilePicker) return download();
+  await writeTo(await showSaveFilePicker(saveOptions()));
+}));
+
 $("copy").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(csvBox.value);
