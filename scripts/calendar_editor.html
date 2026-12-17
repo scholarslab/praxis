@@ -27,7 +27,8 @@
   .heading, h2 { height: 36px; margin: 0 0 8px; }
   textarea { box-sizing: border-box; width: 100%; height: 55vh; font: 18px monospace; white-space: pre; }
   /* Two range inputs stacked on one track; only their thumbs take the pointer. */
-  .praxathons { display: flex; align-items: center; gap: 10px; }
+  .praxathons { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 4px; }
+  .praxathons .slider { display: flex; align-items: center; gap: 10px; }
   .dual { position: relative; width: 220px; height: 22px; }
   .dual .track, .dual .fill { position: absolute; top: 9px; height: 4px; border-radius: 2px; }
   .dual .track { left: 0; right: 0; background: #ccc; }
@@ -133,13 +134,15 @@
 Unchecked: the sessions after the slot it left move up to close it, so the semester keeps the same number of slots.">
         <input type="checkbox" id="leaveBlanks"> Leave blank slots on move</label>
       <div class="praxathons">
-        <span>Praxathon sessions</span>
+        <div class="slider">
         <div class="dual">
           <div class="track"></div><div class="fill" id="praxFill"></div>
           <input type="range" id="minPraxathons" min="0" max="20" step="1" value="7" aria-label="Minimum praxathon sessions">
           <input type="range" id="maxPraxathons" min="0" max="20" step="1" value="10" aria-label="Maximum praxathon sessions">
         </div>
         <output id="praxRange" for="minPraxathons maxPraxathons"></output>
+        </div>
+        <span>Praxathon sessions</span>
       </div>
     </fieldset>
     <fieldset id="instructions">
